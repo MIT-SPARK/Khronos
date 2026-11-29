@@ -50,7 +50,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include <config_utilities/factory.h>
 #include <hydra/common/run_settings.h>
 #include <hydra/utils/verbosity_config.h>
 #include <spatial_hash/neighbor_utils.h>
@@ -191,11 +190,6 @@ class FreeSpaceMotionDetector : public MotionDetector {
   void writeClustersToData(const MeasurementClusters& clusters, FrameData& data) const;
 
  private:
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<MotionDetector,
-                                     FreeSpaceMotionDetector,
-                                     FreeSpaceMotionDetector::Config>("FreeSpaceMotionDetector");
-
   // Variables.
   TimeStamp processing_stamp_;
   float min_z_world_;

@@ -41,7 +41,6 @@
 #include <utility>
 #include <vector>
 
-#include <config_utilities/factory.h>
 #include <hydra/common/run_settings.h>
 #include <hydra/input/sensor_map.h>
 #include <hydra/reconstruction/mesh_integrator.h>
@@ -162,11 +161,6 @@ class MeshObjectExtractor : public ObjectExtractor {
 
  private:
   hydra::MeshIntegrator mesh_integrator_;
-
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<ObjectExtractor,
-                                     MeshObjectExtractor,
-                                     MeshObjectExtractor::Config>("MeshObjectExtractor");
 };
 
 void declare_config(MeshObjectExtractor::Config& config);

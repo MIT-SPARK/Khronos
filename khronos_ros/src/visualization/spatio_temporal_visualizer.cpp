@@ -42,6 +42,7 @@
 #include <thread>
 
 #include <config_utilities/config.h>
+#include <config_utilities/dynamic_config.h>
 #include <config_utilities/types/enum.h>
 #include <config_utilities/types/path.h>
 #include <config_utilities/validation.h>
@@ -90,7 +91,7 @@ void declare_config(SpatioTemporalVisualizer::Config& config) {
 // TODO(nathan) fix layer IDs
 SpatioTemporalVisualizer::SpatioTemporalVisualizer(const Config& config, ianvs::NodeHandle nh)
     : config(config::checkValid(config)),
-      dynamic_config_("visualizer", config.dynamic_config),
+      dynamic_config_(std::make_unique<DynamicConfig>("visualizer", config.dynamic_config)),
       nh_(nh),
       min_time_delta_(config.max_frame_rate > 0 ? 1.0 / config.max_frame_rate : 0),
       previous_wall_time_(std::chrono::steady_clock::now()),
@@ -100,7 +101,7 @@ SpatioTemporalVisualizer::SpatioTemporalVisualizer(const Config& config, ianvs::
   // Load all data and setup.
   HYDRA_LOG(INFO, "Config:\n{}", config);
   loadMap();
-  dynamic_config_.setCallback(std::bind(&SpatioTemporalVisualizer::onConfigUpdate, this));
+  dynamic_config_->setCallback(std::bind(&SpatioTemporalVisualizer::onConfigUpdate, this));
   setupRos();
   reset();
 
@@ -115,6 +116,8 @@ SpatioTemporalVisualizer::SpatioTemporalVisualizer(const Config& config, ianvs::
   using namespace std::chrono_literals;
   timer_ = nh_.create_timer(10ms, true, [this]() { spinOnce(); });
 }
+
+SpatioTemporalVisualizer::~SpatioTemporalVisualizer() = default;
 
 void SpatioTemporalVisualizer::spinOnce() {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -157,7 +160,8 @@ void SpatioTemporalVisualizer::updatePlayTime() {
   if (wall_delta.count() < min_time_delta_) {
     return;
   }
-  const size_t time_delta = (wall_delta.count() * dynamic_config_.get().play_rate * 1e9);
+
+  const size_t time_delta = (wall_delta.count() * dynamic_config_->get().play_rate * 1e9);
   previous_wall_time_ = current_wall_time;
 
   // Update the time based on the play direction.
@@ -338,7 +342,7 @@ void SpatioTemporalVisualizer::visualizeDynamicObject(const std_msgs::msg::Heade
   const float future_alpha = 0.3;
 
   // Setup shared preliminaries.
-  const auto& dynamic_config = dynamic_config_.get();
+  const auto& dynamic_config = dynamic_config_->get();
   Color color;
   Color point_color;
   switch (dynamic_config.dynamic_object_color) {
@@ -543,7 +547,7 @@ void SpatioTemporalVisualizer::recolorObjectDsgBoundingBoxes() {
   }
 
   // Setup a coloring function.
-  const auto& dyn_config = dynamic_config_.get();
+  const auto& dyn_config = dynamic_config_->get();
   std::function<Color(const KhronosObjectAttributes&, const NodeId)> coloring_fn;
   switch (dyn_config.object_bbox_color) {
     case DynamicVisualizerConfig::ObjectColorMode::Instance:

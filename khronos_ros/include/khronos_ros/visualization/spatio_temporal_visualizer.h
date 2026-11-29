@@ -38,11 +38,11 @@
 #pragma once
 #include <atomic>
 #include <map>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-#include <config_utilities/dynamic_config.h>
 #include <hydra/common/robot_prefix_config.h>
 #include <hydra/utils/verbosity_config.h>
 #include <hydra_visualizer/plugins/mesh_plugin.h>
@@ -55,6 +55,11 @@
 #include <khronos_msgs/srv/spatio_temporal_visualizer_setup.hpp>
 #include <std_srvs/srv/set_bool.hpp>
 #include <visualization_msgs/msg/marker_array.hpp>
+
+namespace config {
+template <typename ConfigT>
+struct DynamicConfig;
+}  // namespace config
 
 namespace khronos {
 
@@ -119,6 +124,7 @@ class SpatioTemporalVisualizer {
   } const config;
 
   SpatioTemporalVisualizer(const Config& config, ianvs::NodeHandle nh);
+  ~SpatioTemporalVisualizer();
   void draw();
   void reset();
 
@@ -132,7 +138,7 @@ class SpatioTemporalVisualizer {
  private:
   void spinOnce();
 
-  DynamicConfig dynamic_config_;
+  std::unique_ptr<DynamicConfig> dynamic_config_;
 
   // ROS.
   ianvs::NodeHandle nh_;

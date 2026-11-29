@@ -38,10 +38,18 @@
 #include "khronos/backend/reconciliation/mesh/overwrite_mesh.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 
 namespace khronos {
+
+namespace {
+
+const auto overwrite_mesh_registration =
+    config::RegistrationWithConfig<MeshMerger, OverwriteMesh, OverwriteMesh::Config>("overwrite");
+
+}  // namespace
 
 void declare_config(OverwriteMesh::Config& config) {
   using namespace config;

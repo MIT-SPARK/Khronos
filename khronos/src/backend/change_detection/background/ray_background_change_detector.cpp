@@ -38,10 +38,22 @@
 #include "khronos/backend/change_detection/background/ray_background_change_detector.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 
 namespace khronos {
+
+namespace {
+
+const auto ray_background_change_detector_registration =
+    config::RegistrationWithConfig<BackgroundChangeDetector,
+                                   RayBackgroundChangeDetector,
+                                   RayBackgroundChangeDetector::Config,
+                                   RayVerificator::Ptr,
+                                   RayChangeDetector::Ptr>("RayBackgroundChangeDetector");
+
+}  // namespace
 
 void declare_config(RayBackgroundChangeDetector::Config& config) {
   config::base<hydra::VerbosityConfig>(config);

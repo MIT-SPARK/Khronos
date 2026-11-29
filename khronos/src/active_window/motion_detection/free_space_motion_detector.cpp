@@ -43,6 +43,7 @@
 #include <vector>
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/types/conversions.h>
 #include <config_utilities/validation.h>
 #include <hydra/reconstruction/index_getter.h>
@@ -51,6 +52,15 @@
 #include "khronos/utils/geometry_utils.h"
 
 namespace khronos {
+
+namespace {
+
+const auto free_space_motion_detector_registration =
+    config::RegistrationWithConfig<MotionDetector,
+                                   FreeSpaceMotionDetector,
+                                   FreeSpaceMotionDetector::Config>("FreeSpaceMotionDetector");
+
+}  // namespace
 
 void declare_config(FreeSpaceMotionDetector::Config& config) {
   config::base<hydra::VerbosityConfig>(config);

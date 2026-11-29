@@ -160,15 +160,6 @@ class Backend : public hydra::BackendModule {
   int num_frames_since_last_change_detection_ = 0;
 
   ChangeSink::List change_sinks_;
-
-  // Registration for factory
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<hydra::BackendModule,
-                                     Backend,
-                                     Config,
-                                     hydra::RunContext::ConstPtr,
-                                     hydra::SharedDsgInfo::Ptr,
-                                     std::shared_ptr<hydra::SharedModuleState>>("Backend");
 };
 
 void declare_config(Backend::Config& config);

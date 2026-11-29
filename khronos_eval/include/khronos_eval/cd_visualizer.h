@@ -6,13 +6,17 @@
 #include <unordered_map>
 #include <vector>
 
-#include <config_utilities/dynamic_config.h>
 #include <hydra/utils/verbosity_config.h>
 #include <ianvs/node_handle.h>
 #include <khronos/backend/change_detection/ray_verificator.h>
 #include <khronos/common/common_types.h>
 #include <visualization_msgs/msg/marker.hpp>
 #include <visualization_msgs/msg/marker_array.hpp>
+
+namespace config {
+template <typename ConfigT>
+struct DynamicConfig;
+}  // namespace config
 
 namespace khronos {
 
@@ -40,7 +44,7 @@ class ChangeDetectionVisualizer {
   ChangeDetectionVisualizer(const StaticConfig& config,
                             ianvs::NodeHandle nh,
                             std::shared_ptr<const DynamicSceneGraph> graph);
-  ~ChangeDetectionVisualizer() = default;
+  ~ChangeDetectionVisualizer();
 
   // Run.
   void start();
@@ -48,7 +52,7 @@ class ChangeDetectionVisualizer {
  private:
   // Configs.
   StaticConfig config;
-  config::DynamicConfig<DynamicConfig> dynamic_config_;
+  std::unique_ptr<config::DynamicConfig<DynamicConfig>> dynamic_config_;
 
   // ROS.
   ianvs::NodeHandle nh_;

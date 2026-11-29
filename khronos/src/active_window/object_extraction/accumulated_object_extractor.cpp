@@ -38,11 +38,22 @@
 #include "khronos/active_window/object_extraction/accumulated_object_extractor.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <spatial_hash/grid.h>
 
 namespace khronos {
+
+namespace {
+
+const auto accumulated_object_extractor_registration =
+    config::RegistrationWithConfig<ObjectExtractor,
+                                   AccumulatedObjectExtractor,
+                                   AccumulatedObjectExtractor::Config>(
+        "AccumulatedObjectExtractor");
+
+}  // namespace
 
 void declare_config(AccumulatedObjectExtractor::Config& config) {
   config::base<hydra::VerbosityConfig>(config);

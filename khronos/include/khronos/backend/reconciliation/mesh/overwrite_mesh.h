@@ -39,8 +39,6 @@
 
 #include <vector>
 
-#include <config_utilities/factory.h>
-
 #include "khronos/backend/reconciliation/mesh/mesh_merger.h"
 
 namespace khronos {
@@ -73,9 +71,6 @@ class OverwriteMesh : public MeshMerger {
   virtual ~OverwriteMesh() = default;
 
  private:
-  inline static const auto registration =
-      config::RegistrationWithConfig<MeshMerger, OverwriteMesh, OverwriteMesh::Config>("overwrite");
-
   // Utility functions.
   // Note(lschmid): Voxel filtering based on the GlobalIndexHashMap does not seem to work,
   // so we implement a simple indxing ourselves. Returns a unique index for each voxel all its
