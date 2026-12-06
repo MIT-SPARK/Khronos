@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <iostream>
 
+#include <config_utilities/config_utilities.h>
 #include <hydra/common/run_settings.h>
 #include <hydra/utils/logging.h>
 #include <khronos/spatio_temporal_map/spatio_temporal_map.h>

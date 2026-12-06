@@ -41,7 +41,6 @@
 #include <optional>
 
 #include <Eigen/Geometry>
-#include <config_utilities/config_utilities.h>
 #include <hydra/common/robot_config.h>
 
 namespace khronos {

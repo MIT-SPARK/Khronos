@@ -38,6 +38,7 @@
 #include "khronos_ros/active_window/active_window_change_detector_publisher.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/config_utilities.h>
 #include <hydra/utils/logging.h>
 #include <rclcpp/time.hpp>
 

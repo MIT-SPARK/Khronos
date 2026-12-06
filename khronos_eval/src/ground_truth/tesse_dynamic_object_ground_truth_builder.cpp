@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 
+#include <config_utilities/config_utilities.h>
 #include <config_utilities/types/path.h>
 #include <cv_bridge/cv_bridge.hpp>
 #include <geometry_msgs/msg/point_stamped.hpp>

@@ -5,7 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
 #include <config_utilities/types/path.h>
 #include <khronos/backend/reconciliation/reconciler.h>
 #include <khronos/common/common_types.h>

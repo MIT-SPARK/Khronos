@@ -37,6 +37,8 @@
 
 #include "khronos/backend/change_detection/ray_change_detector.h"
 
+#include <config_utilities/config_utilities.h>
+
 namespace khronos {
 
 void declare_config(RayChangeDetector::Config& config) {

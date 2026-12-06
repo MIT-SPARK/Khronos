@@ -2,6 +2,7 @@
 #include <iostream>
 #include <string>
 
+#include <config_utilities/config_utilities.h>
 #include <config_utilities/parsing/yaml.h>
 #include <hydra/utils/logging.h>
 

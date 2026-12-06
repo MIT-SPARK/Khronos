@@ -41,7 +41,6 @@
 #include <string>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
 #include <geometry_msgs/msg/point.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
 #include <hydra/common/run_settings.h>

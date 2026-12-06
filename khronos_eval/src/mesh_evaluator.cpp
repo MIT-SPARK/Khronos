@@ -5,6 +5,7 @@
 #include <future>
 #include <vector>
 
+#include <config_utilities/config_utilities.h>
 #include <hydra/utils/logging.h>
 #include <pcl/io/ply_io.h>
 

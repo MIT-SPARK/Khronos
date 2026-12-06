@@ -38,6 +38,7 @@
 #include "khronos_ros/active_window/tf_icp_publisher.h"
 
 #include <config_utilities/config.h>
+#include <config_utilities/config_utilities.h>
 #include <config_utilities/validation.h>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <hydra/utils/logging.h>

@@ -1,3 +1,4 @@
+#include <config_utilities/config.h>
 #include <config_utilities/external_registry.h>
 #include <config_utilities/parsing/context.h>
 #include <config_utilities/settings.h>

@@ -4,7 +4,6 @@
 #include <string>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
 #include <khronos/common/common_types.h>
 #include <spark_dsg/dynamic_scene_graph.h>
 #include <spark_dsg/scene_graph_types.h>

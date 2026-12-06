@@ -37,6 +37,7 @@
 
 #include "khronos_ros/active_window/ros_change_detection_controller.h"
 
+#include <config_utilities/config_utilities.h>
 #include <hydra/utils/logging.h>
 
 namespace khronos {

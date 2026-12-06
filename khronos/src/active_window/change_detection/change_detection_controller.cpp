@@ -37,6 +37,8 @@
 
 #include "khronos/active_window/change_detection/change_detection_controller.h"
 
+#include <config_utilities/config_utilities.h>
+
 namespace khronos {
 namespace {
 

@@ -39,7 +39,6 @@
 #include <memory>
 #include <thread>
 
-#include <config_utilities/config_utilities.h>
 #include <hydra/active_window/volumetric_window.h>
 #include <hydra/common/run_settings.h>
 #include <hydra/reconstruction/index_getter.h>

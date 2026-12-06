@@ -2,6 +2,7 @@
 
 #include <filesystem>
 
+#include <config_utilities/config_utilities.h>
 #include <config_utilities/parsing/yaml.h>
 #include <config_utilities/types/path.h>
 #include <hydra/common/robot_prefix_config.h>
