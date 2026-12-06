@@ -162,6 +162,24 @@ For example:
 ros2 launch khronos_ros uhumans2_khronos.launch.yaml use_gt_semantics:=false use_openset_semantics:=true
 ```
 
+## Supplied instance identities
+
+For annotations or an external tracker that supplies stable instance IDs, use `ExternalTracker` to retain those identities across observations.
+Enable voxel accumulation when using `AccumulatedObjectExtractor`:
+
+```yaml
+active_window:
+  tracker:
+    type: ExternalTracker
+    min_num_observations: 5
+    accumulate_voxels: true
+    voxel_size: 0.05
+    min_voxel_hits: 3
+  object_extractor: {type: AccumulatedObjectExtractor, min_object_volume: 0.001}
+```
+
+Set the volume limit for the smallest objects of interest and the voxel confirmation threshold for the input frame rate.
+
 ## Visualize 4D map
 
 To visualize the spatio-temporal map of the scene after running Khronos, run the following in commandline:
