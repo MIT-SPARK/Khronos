@@ -3,6 +3,7 @@
 #include <string>
 
 #include <Eigen/Dense>
+#include <config_utilities/virtual_config.h>
 #include <hydra/utils/verbosity_config.h>
 #include <hydra_visualizer/adapters/node_color.h>
 #include <hydra_visualizer/plugins/visualizer_plugin.h>

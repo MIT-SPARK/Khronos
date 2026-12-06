@@ -39,7 +39,7 @@
 
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/factory.h>
 
 #include "khronos/backend/change_detection/objects/object_change_detector.h"
 #include "khronos/backend/change_detection/ray_change_detector.h"

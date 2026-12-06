@@ -39,7 +39,9 @@
 
 #include <stdlib.h>
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/config.h>
+#include <config_utilities/types/enum.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 
 namespace khronos {

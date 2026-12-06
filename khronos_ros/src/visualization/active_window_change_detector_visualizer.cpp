@@ -42,8 +42,7 @@
 #include <unordered_map>
 
 #include <config_utilities/config.h>
-#include <config_utilities/config_utilities.h>
-#include <config_utilities/types/path.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 

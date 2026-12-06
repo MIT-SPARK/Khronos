@@ -37,9 +37,9 @@
 
 #include "khronos/backend/reconciliation/mesh/overwrite_mesh.h"
 
+#include <config_utilities/config.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
-
-#include "config_utilities/config_utilities.h"
 
 namespace khronos {
 

@@ -37,6 +37,7 @@
 
 #include "khronos/backend/update_functions.h"
 
+#include <config_utilities/config.h>
 #include <gtsam/geometry/Pose3.h>
 #include <hydra/utils/logging.h>
 #include <hydra/utils/pgmo_mesh_traits.h>

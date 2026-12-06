@@ -41,7 +41,10 @@
 #include <numeric>
 #include <thread>
 
+#include <config_utilities/config.h>
+#include <config_utilities/types/enum.h>
 #include <config_utilities/types/path.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <khronos/utils/geometry_utils.h>
 #include <khronos/utils/khronos_attribute_utils.h>

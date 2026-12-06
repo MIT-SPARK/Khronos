@@ -41,7 +41,7 @@
 #include <utility>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/factory.h>
 #include <hydra/common/run_settings.h>
 #include <hydra/input/sensor_map.h>
 #include <hydra/reconstruction/mesh_integrator.h>

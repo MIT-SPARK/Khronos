@@ -1,3 +1,5 @@
+#include <config_utilities/formatting/asl.h>
+#include <config_utilities/logging/log_to_stdout.h>
 #include <config_utilities/parsing/context.h>
 #include <hydra/utils/logging.h>
 

@@ -42,7 +42,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/virtual_config.h>
 #include <hydra/common/run_settings.h>
 #include <hydra/utils/verbosity_config.h>
 #include <spark_dsg/dynamic_scene_graph.h>

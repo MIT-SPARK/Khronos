@@ -37,7 +37,8 @@
 
 #include "khronos/active_window/data/frame_data_buffer.h"
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/config.h>
+#include <config_utilities/validation.h>
 
 namespace khronos {
 

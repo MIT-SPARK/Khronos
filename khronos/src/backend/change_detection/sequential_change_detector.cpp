@@ -37,6 +37,9 @@
 
 #include "khronos/backend/change_detection/sequential_change_detector.h"
 
+#include <config_utilities/config.h>
+#include <config_utilities/validation.h>
+
 namespace khronos {
 
 void declare_config(SequentialChangeDetector::Config& config) {

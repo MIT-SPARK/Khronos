@@ -42,6 +42,8 @@
 #include <vector>
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
+#include <config_utilities/validation.h>
 
 #include "khronos/utils/geometry_utils.h"
 

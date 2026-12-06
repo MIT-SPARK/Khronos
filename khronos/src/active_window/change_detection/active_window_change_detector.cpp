@@ -39,8 +39,11 @@
 
 #include <algorithm>
 
+#include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/types/enum.h>
 #include <config_utilities/types/path.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <spark_dsg/node_attributes.h>
 #include <spark_dsg/scene_graph_types.h>

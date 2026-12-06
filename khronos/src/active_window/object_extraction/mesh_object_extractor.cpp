@@ -39,6 +39,9 @@
 
 #include <sstream>
 
+#include <config_utilities/config.h>
+#include <config_utilities/types/enum.h>
+#include <config_utilities/validation.h>
 #include <hydra/common/run_settings.h>
 #include <hydra/utils/logging.h>
 #include <spark_dsg/colormaps.h>

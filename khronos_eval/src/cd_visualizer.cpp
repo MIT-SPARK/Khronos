@@ -3,6 +3,7 @@
 #include <filesystem>
 
 #include <config_utilities/config.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <khronos/common/common_types.h>
 #include <khronos_ros/visualization/visualization_utils.h>

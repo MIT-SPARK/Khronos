@@ -37,7 +37,8 @@
 
 #include "khronos/backend/reconciliation/mesh/change_merger.h"
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/config.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <hydra/utils/nearest_neighbor_utilities.h>
 

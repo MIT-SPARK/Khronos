@@ -2,7 +2,6 @@
 
 #include <config_utilities/config.h>
 #include <config_utilities/factory.h>
-#include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <nlohmann/json.hpp>

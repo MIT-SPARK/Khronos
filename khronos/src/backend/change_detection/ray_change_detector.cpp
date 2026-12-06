@@ -37,7 +37,8 @@
 
 #include "khronos/backend/change_detection/ray_change_detector.h"
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/config.h>
+#include <config_utilities/validation.h>
 
 namespace khronos {
 

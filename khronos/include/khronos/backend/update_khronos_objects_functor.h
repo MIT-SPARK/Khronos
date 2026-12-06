@@ -2,6 +2,7 @@
 #include <unordered_map>
 
 #include <config_utilities/factory.h>
+#include <config_utilities/virtual_config.h>
 #include <hydra/backend/association_strategies.h>
 #include <hydra/backend/deformation_interpolator.h>
 #include <hydra/backend/merge_tracker.h>

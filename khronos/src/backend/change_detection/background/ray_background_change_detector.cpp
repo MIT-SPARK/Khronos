@@ -37,6 +37,8 @@
 
 #include "khronos/backend/change_detection/background/ray_background_change_detector.h"
 
+#include <config_utilities/config.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 
 namespace khronos {
