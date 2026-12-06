@@ -38,19 +38,11 @@
 #include "khronos/backend/reconciliation/mesh/change_merger.h"
 
 #include <config_utilities/config.h>
-#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <hydra/utils/nearest_neighbor_utilities.h>
 
 namespace khronos {
-
-namespace {
-
-const auto change_merger_registration =
-    config::RegistrationWithConfig<MeshMerger, ChangeMerger, ChangeMerger::Config>("change");
-
-}  // namespace
 
 void declare_config(ChangeMerger::Config& config) {
   using namespace config;

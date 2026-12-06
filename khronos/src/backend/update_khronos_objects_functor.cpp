@@ -1,7 +1,6 @@
 #include "khronos/backend/update_khronos_objects_functor.h"
 
 #include <config_utilities/config.h>
-#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <hydra/backend/backend_utilities.h>
 #include <hydra/utils/logging.h>
@@ -10,16 +9,6 @@
 #include <kimera_pgmo/utils/common_functions.h>
 
 namespace khronos {
-
-namespace {
-
-const auto update_khronos_objects_functor_registration =
-    config::RegistrationWithConfig<hydra::UpdateFunctor,
-                                   UpdateKhronosObjectsFunctor,
-                                   UpdateKhronosObjectsFunctor::Config>(
-        "UpdateKhronosObjectsFunctor");
-
-}  // namespace
 
 void declare_config(UpdateKhronosObjectsFunctor::Config& config) {
   config::base<hydra::VerbosityConfig>(config);

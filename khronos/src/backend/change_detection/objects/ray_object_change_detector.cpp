@@ -57,6 +57,8 @@ const auto ray_object_change_detector_registration =
 
 }  // namespace
 
+ObjectChangeDetector::~ObjectChangeDetector() = default;
+
 void declare_config(RayObjectChangeDetector::Config& config) {
   using namespace config;
   name("RayObjectChangeDetector");

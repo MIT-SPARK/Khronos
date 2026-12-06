@@ -55,6 +55,8 @@ const auto ray_background_change_detector_registration =
 
 }  // namespace
 
+BackgroundChangeDetector::~BackgroundChangeDetector() = default;
+
 void declare_config(RayBackgroundChangeDetector::Config& config) {
   config::base<hydra::VerbosityConfig>(config);
   using namespace config;

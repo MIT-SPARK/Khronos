@@ -39,6 +39,8 @@
 
 #include <vector>
 
+#include <config_utilities/factory.h>
+
 #include "khronos/backend/reconciliation/mesh/mesh_merger.h"
 #include "khronos/common/common_types.h"
 
@@ -61,6 +63,10 @@ class ChangeMerger : public MeshMerger {
   // Construction.
   explicit ChangeMerger(const Config& config);
   virtual ~ChangeMerger() = default;
+
+ private:
+  inline static const auto registration =
+      config::RegistrationWithConfig<MeshMerger, ChangeMerger, ChangeMerger::Config>("change");
 };
 
 void declare_config(ChangeMerger::Config& config);

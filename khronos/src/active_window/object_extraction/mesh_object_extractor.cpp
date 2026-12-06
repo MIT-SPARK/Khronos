@@ -40,7 +40,6 @@
 #include <sstream>
 
 #include <config_utilities/config.h>
-#include <config_utilities/factory.h>
 #include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
 #include <hydra/common/run_settings.h>
@@ -51,15 +50,6 @@
 #include "khronos/utils/geometry_utils.h"
 
 namespace khronos {
-
-namespace {
-
-const auto mesh_object_extractor_registration =
-    config::RegistrationWithConfig<ObjectExtractor,
-                                   MeshObjectExtractor,
-                                   MeshObjectExtractor::Config>("MeshObjectExtractor");
-
-}  // namespace
 
 void declare_config(MeshObjectExtractor::Config& config) {
   config::base<hydra::VerbosityConfig>(config);

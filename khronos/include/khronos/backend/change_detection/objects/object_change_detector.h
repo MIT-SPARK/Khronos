@@ -50,7 +50,7 @@ class ObjectChangeDetector {
  public:
   // Construction.
   ObjectChangeDetector() = default;
-  virtual ~ObjectChangeDetector() = default;
+  virtual ~ObjectChangeDetector();
 
   // Perform change detection.
   /**

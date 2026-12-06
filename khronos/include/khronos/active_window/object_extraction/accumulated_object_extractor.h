@@ -37,6 +37,7 @@
 
 #pragma once
 
+#include <config_utilities/factory.h>
 #include <hydra/utils/verbosity_config.h>
 
 #include "khronos/active_window/object_extraction/object_extractor.h"
@@ -71,6 +72,12 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
  private:
   KhronosObjectAttributes::Ptr extractStaticObject(const Track& track) const;
   KhronosObjectAttributes::Ptr extractDynamicObject(const Track& track) const;
+
+  inline static const auto registration_ =
+      config::RegistrationWithConfig<ObjectExtractor,
+                                     AccumulatedObjectExtractor,
+                                     AccumulatedObjectExtractor::Config>(
+          "AccumulatedObjectExtractor");
 };
 
 void declare_config(AccumulatedObjectExtractor::Config& config);

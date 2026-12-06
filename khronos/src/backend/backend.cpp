@@ -42,7 +42,6 @@
 #include <sstream>
 
 #include <config_utilities/config.h>
-#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <gtsam/inference/Symbol.h>
 #include <hydra/backend/mst_factors.h>
@@ -55,18 +54,6 @@
 #include "khronos/common/common_types.h"
 
 namespace khronos {
-
-namespace {
-
-const auto backend_registration =
-    config::RegistrationWithConfig<hydra::BackendModule,
-                                   Backend,
-                                   Backend::Config,
-                                   hydra::RunContext::ConstPtr,
-                                   hydra::SharedDsgInfo::Ptr,
-                                   std::shared_ptr<hydra::SharedModuleState>>("Backend");
-
-}  // namespace
 
 using hydra::UpdateInfo;
 

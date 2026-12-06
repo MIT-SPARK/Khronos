@@ -62,6 +62,8 @@ const auto free_space_motion_detector_registration =
 
 }  // namespace
 
+MotionDetector::~MotionDetector() = default;
+
 void declare_config(FreeSpaceMotionDetector::Config& config) {
   config::base<hydra::VerbosityConfig>(config);
   using namespace config;
