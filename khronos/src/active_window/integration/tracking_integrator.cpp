@@ -45,6 +45,7 @@
 #include <hydra/reconstruction/index_getter.h>
 #include <hydra/utils/logging.h>
 #include <spatial_hash/neighbor_utils.h>
+#include <spatial_hash/voxel_neighbor_search.h>
 
 namespace khronos {
 
