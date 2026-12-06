@@ -19,6 +19,7 @@ Khronos is a unified approach that can reason about short-term dynamics and long
 * [Run Khronos](#run-khronos)
 * [Run Khronos on real Data](#run-khronos-on-real-data)
 * [Open-Set Segmentation](#open-set-segmentation)
+* [Supplied instance identities](#supplied-instance-identities)
 * [Visualize 4D Map](#visualize-4d-map)
 * [Evaluation](#evaluation)
 
@@ -179,6 +180,8 @@ active_window:
 ```
 
 Set the volume limit for the smallest objects of interest and the voxel confirmation threshold for the input frame rate.
+`AccumulatedObjectExtractor` can suppress disconnected depth or mask outliers with `only_largest_component: true` and `component_radius_m: 0.2`.
+The filter applies to both the stored points and their bounding box before testing object volume.
 
 ## Visualize 4D map
 

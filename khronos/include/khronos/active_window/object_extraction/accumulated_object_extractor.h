@@ -60,6 +60,11 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
     // Extract only static objects with a bounding box volume in this range [m3].
     float min_object_volume = 0.1f;
     float max_object_volume = 4.0f;
+
+    //! Keep only the largest connected component of confirmed geometry.
+    bool only_largest_component = false;
+    //! Maximum separation between connected voxel centers in meters.
+    float component_radius_m = 0.2f;
   } const config;
 
   explicit AccumulatedObjectExtractor(const Config& config);

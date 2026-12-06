@@ -37,12 +37,72 @@
 
 #include "khronos/active_window/object_extraction/accumulated_object_extractor.h"
 
+#include <cmath>
+
 #include <config_utilities/config.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <spatial_hash/grid.h>
 
 namespace khronos {
+namespace {
+
+GlobalIndexSet largestComponent(const GlobalIndexSet& voxels, float voxel_size, float radius_m) {
+  const auto radius = radius_m / voxel_size;
+  const auto limit = static_cast<int>(std::ceil(radius));
+  std::vector<GlobalIndex> offsets;
+  for (int x = -limit; x <= limit; ++x) {
+    for (int y = -limit; y <= limit; ++y) {
+      for (int z = -limit; z <= limit; ++z) {
+        const GlobalIndex offset(x, y, z);
+        const auto distance = offset.cast<float>().squaredNorm();
+        if (distance > 0 && distance <= radius * radius + 1.0e-5f) {
+          offsets.push_back(offset);
+        }
+      }
+    }
+  }
+
+  auto remaining = voxels;
+  GlobalIndexSet largest;
+  while (!remaining.empty()) {
+    const auto seed = *remaining.begin();
+    remaining.erase(seed);
+    GlobalIndexSet component{seed};
+    std::vector<GlobalIndex> pending{seed};
+    while (!pending.empty()) {
+      const auto current = pending.back();
+      pending.pop_back();
+      for (const auto& offset : offsets) {
+        const GlobalIndex neighbor = current + offset;
+        if (!remaining.erase(neighbor)) {
+          continue;
+        }
+
+        component.insert(neighbor);
+        pending.push_back(neighbor);
+      }
+    }
+
+    if (component.size() > largest.size()) {
+      largest = std::move(component);
+    }
+  }
+
+  return largest;
+}
+
+BoundingBox voxelBounds(const GlobalIndexSet& voxels, float voxel_size) {
+  BoundingBox box;
+  const Point dimensions = Point::Constant(voxel_size);
+  for (const auto& index : voxels) {
+    box.merge(BoundingBox(dimensions, spatial_hash::centerPointFromIndex(index, voxel_size)));
+  }
+
+  return box;
+}
+
+}  // namespace
 
 void declare_config(AccumulatedObjectExtractor::Config& config) {
   config::base<hydra::VerbosityConfig>(config);
@@ -51,11 +111,14 @@ void declare_config(AccumulatedObjectExtractor::Config& config) {
   field(config.min_object_allocation_confidence, "min_object_allocation_confidence");
   field(config.min_object_volume, "min_object_volume", "m^3");
   field(config.max_object_volume, "max_object_volume", "m^3");
+  field(config.only_largest_component, "only_largest_component");
+  field(config.component_radius_m, "component_radius_m", "m");
 
   checkInRange(
       config.min_object_allocation_confidence, 0.0f, 1.0f, "min_object_allocation_confidence");
   check(config.min_object_volume, GE, 0.0f, "min_object_volume");
   check(config.max_object_volume, GE, config.min_object_volume, "max_object_volume");
+  check(config.component_radius_m, GT, 0.0f, "component_radius_m");
 }
 
 AccumulatedObjectExtractor::AccumulatedObjectExtractor(const Config& config)
@@ -91,7 +154,14 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(
     return nullptr;
   }
 
-  const BoundingBox& bbox = track.accumulated_bounding_box;
+  auto voxels = track.confirmedVoxels();
+  if (config.only_largest_component) {
+    voxels = largestComponent(voxels, track.accumulated_voxel_size, config.component_radius_m);
+  }
+
+  const auto bbox = config.only_largest_component
+                        ? voxelBounds(voxels, track.accumulated_voxel_size)
+                        : track.accumulated_bounding_box;
   const float volume = bbox.volume();
   if (volume < config.min_object_volume || volume > config.max_object_volume) {
     MLOG(3,
@@ -107,7 +177,6 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(
   object->bounding_box = bbox;
 
   // Confirmed voxel centers as points, relative to the bounding box center.
-  const auto voxels = track.confirmedVoxels();
   object->mesh.resizeVertices(voxels.size());
   size_t i = 0;
   for (const GlobalIndex& index : voxels) {

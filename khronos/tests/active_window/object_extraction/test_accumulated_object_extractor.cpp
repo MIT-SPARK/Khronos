@@ -77,6 +77,29 @@ TEST(AccumulatedObjectExtractor, DropsInvalidTracks) {
   EXPECT_FALSE(makeExtractor(0.0f, 0.2f).extractObject(track, FrameDataBuffer({})));
 }
 
+TEST(AccumulatedObjectExtractor, DisconnectedOutliersDoNotInflateExtentOrVolume) {
+  const GlobalIndexSet voxels{
+      GlobalIndex(0, 0, 0), GlobalIndex(1, 0, 0), GlobalIndex(1, 1, 0), GlobalIndex(8, 8, 8)};
+  const Track track = makeStaticTrack(voxels);
+  EXPECT_FALSE(makeExtractor(0.0f, 1.0f).extractObject(track, FrameDataBuffer({})));
+
+  AccumulatedObjectExtractor::Config config;
+  config.only_largest_component = true;
+  config.component_radius_m = 1.0f;
+  config.min_object_volume = 0.0f;
+  config.max_object_volume = 1.0f;
+  AccumulatedObjectExtractor extractor(config);
+  const auto object = extractor.extractObject(track, FrameDataBuffer({}));
+  ASSERT_TRUE(object);
+  EXPECT_EQ(object->mesh.numVertices(), 3u);
+  EXPECT_TRUE(object->bounding_box.dimensions.isApprox(Point(1.0f, 1.0f, 0.5f)));
+  for (size_t i = 0; i < object->mesh.numVertices(); ++i) {
+    const Point world = object->mesh.pos(i) + object->bounding_box.world_P_center;
+    EXPECT_GE(world.minCoeff(), 0.0f);
+    EXPECT_LT(world.maxCoeff(), 1.0f);
+  }
+}
+
 TEST(AccumulatedObjectExtractor, RejectsDynamicTracksWithValidStaticGeometry) {
   auto track = makeStaticTrack({GlobalIndex(0, 0, 0), GlobalIndex(1, 1, 1)});
   auto extractor = makeExtractor();
