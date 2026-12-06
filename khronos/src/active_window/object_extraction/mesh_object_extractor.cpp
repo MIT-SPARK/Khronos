@@ -37,6 +37,7 @@
 
 #include "khronos/active_window/object_extraction/mesh_object_extractor.h"
 
+#include <cmath>
 #include <sstream>
 
 #include <config_utilities/config.h>
@@ -44,11 +45,49 @@
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <spark_dsg/colormaps.h>
+#include <spatial_hash/hash.h>
 
 #include "khronos/active_window/data/reconstruction_types.h"
 #include "khronos/utils/geometry_utils.h"
 
 namespace khronos {
+namespace {
+
+void allocateSurfaceBlocks(const std::vector<std::pair<FrameData::Ptr, int>>& frames,
+                           VolumetricMap& map) {
+  spatial_hash::IndexSet surface_blocks;
+  for (const auto& [frame, id] : frames) {
+    const auto cluster = std::find_if(frame->semantic_clusters.begin(),
+                                      frame->semantic_clusters.end(),
+                                      [id](const auto& candidate) { return candidate.id == id; });
+    if (cluster == frame->semantic_clusters.end()) {
+      continue;
+    }
+
+    for (const auto& pixel : cluster->pixels) {
+      const auto& vertex = frame->input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
+      const Point point(vertex[0], vertex[1], vertex[2]);
+      if (point.allFinite()) {
+        surface_blocks.insert(map.getTsdfLayer().getBlockIndex(point));
+      }
+    }
+  }
+
+  // Include the truncation band and the neighboring voxels needed for meshing.
+  const auto padding = static_cast<int>(
+      std::ceil((map.config.truncation_distance + map.config.voxel_size) / map.blockSize()));
+  for (const auto& index : surface_blocks) {
+    for (int x = -padding; x <= padding; ++x) {
+      for (int y = -padding; y <= padding; ++y) {
+        for (int z = -padding; z <= padding; ++z) {
+          map.allocateBlock(index + BlockIndex(x, y, z));
+        }
+      }
+    }
+  }
+}
+
+}  // namespace
 
 void declare_config(MeshObjectExtractor::Config& config) {
   config::base<hydra::VerbosityConfig>(config);
@@ -125,29 +164,14 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
 
   VolumetricMap map(map_config);
 
-  // Allocate all blocks.
+  // Allocate near observed object surfaces instead of filling their bounding box.
+  allocateSurfaceBlocks(frames, map);
   auto& tsdf_layer = map.getTsdfLayer();
   auto& confidence_layer = *map.getSemanticLayer();
-  const auto min_block_index = tsdf_layer.getBlockIndex(extent.world_P_center - extent.dimensions);
-  const auto max_block_index = tsdf_layer.getBlockIndex(extent.world_P_center + extent.dimensions);
-  for (int x = min_block_index.x(); x <= max_block_index.x(); ++x) {
-    for (int y = min_block_index.y(); y <= max_block_index.y(); ++y) {
-      for (int z = min_block_index.z(); z <= max_block_index.z(); ++z) {
-        map.allocateBlock(BlockIndex(x, y, z));
-      }
-    }
-  }
-
-  // Print info if desired.
-  const Eigen::IOFormat fmt(
-      Eigen::StreamPrecision, Eigen::DontAlignCols, ", ", "; ", "", "", "[", "]");
   MLOG(3,
-       "Allocated TSDF layer for {} with {} blocks (min_index={}, "
-       "max_index={}) with voxel size {} [m]",
+       "Allocated TSDF layer for {} with {} blocks with voxel size {} [m]",
        name,
        tsdf_layer.numBlocks(),
-       min_block_index.format(fmt),
-       max_block_index.format(fmt),
        map_config.voxel_size);
 
   // Perform 3D reconstruction using projective updates over all frames.

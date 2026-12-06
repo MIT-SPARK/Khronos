@@ -37,7 +37,23 @@ To use incremental object extractors like the `AccumulatedObjectExtractor`, you 
 
 ### Object geometry extraction
 
-#### Dynamic object trajectories
+#### Static Object Meshes
+
+To build individual meshes for static objects, configure the `object_extractor` for the active window to be `MeshObjectExtractor`:
+
+```yaml
+active_window:
+  object_extractor:
+    type: MeshObjectExtractor
+    object_reconstruction_resolution: 0.02
+    min_object_reconstruction_observations: 3
+    only_extract_reconstructed_objects: true
+```
+
+This is the original Khronos object shape extraction method.
+Positive values for the resolution will selected a fixed voxel size in meters, negative values will adaptive select a voxel size based on the estimated object extents.
+
+#### Dynamic Object Trajectories
 
 To add geometry and trajectories for dynamic tracks, turn on a dynamic object extractor:
 ```yaml
