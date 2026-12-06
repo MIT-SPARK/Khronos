@@ -37,6 +37,8 @@
 
 #include "khronos/active_window/object_extraction/mesh_object_extractor.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <sstream>
 
@@ -54,7 +56,8 @@ namespace khronos {
 namespace {
 
 void allocateSurfaceBlocks(const std::vector<std::pair<FrameData::Ptr, int>>& frames,
-                           VolumetricMap& map) {
+                           VolumetricMap& map,
+                           const BoundingBox* bounds) {
   spatial_hash::IndexSet surface_blocks;
   for (const auto& [frame, id] : frames) {
     const auto cluster = std::find_if(frame->semantic_clusters.begin(),
@@ -67,7 +70,7 @@ void allocateSurfaceBlocks(const std::vector<std::pair<FrameData::Ptr, int>>& fr
     for (const auto& pixel : cluster->pixels) {
       const auto& vertex = frame->input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
       const Point point(vertex[0], vertex[1], vertex[2]);
-      if (point.allFinite()) {
+      if (point.allFinite() && (!bounds || bounds->contains(point))) {
         surface_blocks.insert(map.getTsdfLayer().getBlockIndex(point));
       }
     }
@@ -101,6 +104,8 @@ void declare_config(MeshObjectExtractor::Config& config) {
   field(config.min_object_reconstruction_observations, "min_object_reconstruction_observations");
   field(config.object_reconstruction_resolution, "object_reconstruction_resolution");
   field(config.min_reconstruction_resolution, "min_reconstruction_resolution");
+  field(config.extent_trim_fraction, "extent_trim_fraction");
+  field(config.extent_sample_stride, "extent_sample_stride");
   field(config.visualize_classification, "visualize_classification");
   field(config.projective_integrator, "projective_integrator");
   field(config.mesh_integrator, "mesh_integrator");
@@ -115,10 +120,13 @@ void declare_config(MeshObjectExtractor::Config& config) {
   check(config.min_object_volume, GE, 0, "min_object_volume");
   check(config.max_object_volume, GE, config.min_object_volume, "max_object_volume");
   check(config.min_reconstruction_resolution, GE, 0.0f, "min_reconstruction_resolution");
+  check(config.extent_trim_fraction, GE, 0.0f, "extent_trim_fraction");
+  check(config.extent_trim_fraction, LT, 0.5f, "extent_trim_fraction");
+  check(config.extent_sample_stride, GE, 1, "extent_sample_stride");
 }
 
 MeshObjectExtractor::MeshObjectExtractor(const Config& config)
-    : config(config), mesh_integrator_(config.mesh_integrator) {}
+    : config(config::checkValid(config)), mesh_integrator_(config.mesh_integrator) {}
 
 KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& track,
                                                                 const FrameDataBuffer& frame_data) {
@@ -138,9 +146,8 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
   }
 
   // Compute the maximal extent and resolution.
-  BoundingBox extent = computeExtent(frames);
-  if (extent.volume() < config.min_object_volume) {
-    MLOG(3, "Dropping {}: low volume ({} < {}).", name, extent.volume(), config.min_object_volume);
+  const auto extent = computeExtent(frames);
+  if (extent.type == BoundingBox::Type::INVALID) {
     return nullptr;
   }
 
@@ -165,7 +172,10 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
   VolumetricMap map(map_config);
 
   // Allocate near observed object surfaces instead of filling their bounding box.
-  allocateSurfaceBlocks(frames, map);
+  auto bounds = extent;
+  bounds.dimensions += Point::Constant(2.0f * map_config.voxel_size);
+  const auto crop_extent = config.extent_trim_fraction > 0.0f;
+  allocateSurfaceBlocks(frames, map, crop_extent ? &bounds : nullptr);
   auto& tsdf_layer = map.getTsdfLayer();
   auto& confidence_layer = *map.getSemanticLayer();
   MLOG(3,
@@ -194,6 +204,11 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
     for (size_t i = 0; i < tsdf_block.numVoxels(); ++i) {
       TsdfVoxel& tsdf_voxel = tsdf_block.getVoxel(i);
       if (tsdf_voxel.distance > 0.f) {
+        continue;
+      }
+
+      if (crop_extent && !bounds.contains(tsdf_block.getVoxelPosition(i))) {
+        tsdf_voxel.distance = map_config.truncation_distance;
         continue;
       }
 
@@ -292,7 +307,7 @@ std::vector<std::pair<FrameData::Ptr, int>> MeshObjectExtractor::collectSemantic
 
 BoundingBox MeshObjectExtractor::computeExtent(
     const std::vector<std::pair<FrameData::Ptr, int>>& frames) const {
-  BoundingBox extent;
+  std::array<std::vector<float>, 3> coordinates;
   for (const auto& [frame, id] : frames) {
     // explicit variable required for lambda capture by clang for some reason
     const auto object_id = id;
@@ -303,9 +318,54 @@ BoundingBox MeshObjectExtractor::computeExtent(
     if (it == frame->semantic_clusters.end()) {
       continue;
     }
-    extent.merge(it->bounding_box);
+
+    if (config.extent_trim_fraction == 0.0f) {
+      if (it->bounding_box.type == BoundingBox::Type::INVALID) {
+        continue;
+      }
+
+      for (const auto& point : it->bounding_box.corners()) {
+        for (size_t axis = 0; axis < coordinates.size(); ++axis) {
+          coordinates[axis].push_back(point(axis));
+        }
+      }
+
+      continue;
+    }
+
+    for (size_t index = 0; index < it->pixels.size(); index += config.extent_sample_stride) {
+      const auto& pixel = it->pixels[index];
+      const auto& vertex = frame->input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
+      const Point point(vertex[0], vertex[1], vertex[2]);
+      if (!point.allFinite()) {
+        continue;
+      }
+
+      for (size_t axis = 0; axis < coordinates.size(); ++axis) {
+        coordinates[axis].push_back(point(axis));
+      }
+    }
   }
-  return extent;
+
+  if (coordinates[0].empty()) {
+    return {};
+  }
+
+  const auto last = coordinates[0].size() - 1;
+  const auto lower_index = static_cast<size_t>(std::floor(config.extent_trim_fraction * last));
+  const auto upper_index =
+      static_cast<size_t>(std::ceil((1.0f - config.extent_trim_fraction) * last));
+  Point lower;
+  Point upper;
+  for (size_t axis = 0; axis < coordinates.size(); ++axis) {
+    auto& values = coordinates[axis];
+    std::nth_element(values.begin(), values.begin() + lower_index, values.end());
+    lower(axis) = values[lower_index];
+    std::nth_element(values.begin(), values.begin() + upper_index, values.end());
+    upper(axis) = values[upper_index];
+  }
+
+  return BoundingBox(upper - lower, (upper + lower) * 0.5f);
 }
 
 float MeshObjectExtractor::computeConfidence(const TsdfVoxel& /* tsdf_voxel */,

@@ -5,7 +5,37 @@
 
 namespace khronos {
 
-TEST(MeshObjectExtractor, ReconstructsTheSegmentedSurfaceWithLargeInstanceId) {
+TEST(MeshObjectExtractor, TrimmedExtentRejectsSparseDistantMeasurements) {
+  InputData input(nullptr);
+  input.vertex_map = cv::Mat(1, 26, CV_32FC3);
+  MeasurementCluster cluster;
+  cluster.id = 7;
+  int index = 0;
+  for (int row = 0; row < 5; ++row) {
+    for (int col = 0; col < 5; ++col) {
+      input.vertex_map.at<InputData::VertexType>(0, index) = {
+          0.1f * col - 0.2f, 0.1f * row - 0.2f, 1.0f + 0.01f * (row + col)};
+      cluster.pixels.emplace_back(index, 0);
+      ++index;
+    }
+  }
+
+  input.vertex_map.at<InputData::VertexType>(0, index) = {5.0f, 5.0f, 5.0f};
+  cluster.pixels.emplace_back(index, 0);
+  cluster.bounding_box = BoundingBox(Point(5.2f, 5.2f, 4.0f), Point(2.4f, 2.4f, 3.0f));
+  auto frame = std::make_shared<FrameData>(input);
+  frame->semantic_clusters.push_back(cluster);
+  MeshObjectExtractor::Config config;
+  config.extent_trim_fraction = 0.05f;
+  config.extent_sample_stride = 1;
+  const auto extent = MeshObjectExtractor(config).computeExtent({{frame, 7}});
+  const Point lower = extent.world_P_center - extent.dimensions * 0.5f;
+  const Point upper = extent.world_P_center + extent.dimensions * 0.5f;
+  EXPECT_TRUE(lower.isApprox(Point(-0.2f, -0.2f, 1.01f), 1.0e-5f));
+  EXPECT_TRUE(upper.isApprox(Point(0.2f, 0.2f, 1.08f), 1.0e-5f));
+}
+
+TEST(MeshObjectExtractor, ReconstructsTrimmedSegmentedSurfaceWithLargeInstanceId) {
   hydra::Camera::Config camera;
   camera.width = 32;
   camera.height = 24;
@@ -51,6 +81,8 @@ TEST(MeshObjectExtractor, ReconstructsTheSegmentedSurfaceWithLargeInstanceId) {
   track.observations.emplace_back(1, 300, -1, "camera");
   MeshObjectExtractor::Config config;
   config.object_reconstruction_resolution = 0.05f;
+  config.extent_trim_fraction = 0.05f;
+  config.extent_sample_stride = 1;
   config.min_object_volume = 0.0f;
   config.min_object_reconstruction_observations = 1;
   config.only_extract_reconstructed_objects = true;

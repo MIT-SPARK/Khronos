@@ -86,6 +86,11 @@ class MeshObjectExtractor : public ObjectExtractor {
     // is positive.
     float min_reconstruction_resolution = 0.0f;
 
+    //! Fraction trimmed from each coordinate tail of the observed extent.
+    float extent_trim_fraction = 0.0f;
+    //! Use every Nth segmented pixel when fitting a trimmed extent.
+    int extent_sample_stride = 16;
+
     // If true, don't prune the mesh to only the relevant parts but isntead color it by confidence
     // for debugging.
     bool visualize_classification = false;
@@ -121,7 +126,8 @@ class MeshObjectExtractor : public ObjectExtractor {
       const FrameDataBuffer& frame_data);
 
   /**
-   * @brief Compute tje maximal spatial extent covered by all frames.
+   * @brief Compute the observed reconstruction extent, optionally trimming outliers.
+   * The extent can have zero thickness along an axis before reconstruction padding.
    * @param frames  A list of frames and the corresponding semantic cluster ID to get the extent
    * for.
    */
