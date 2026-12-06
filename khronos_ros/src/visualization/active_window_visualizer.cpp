@@ -40,7 +40,9 @@
 #include <iomanip>
 #include <sstream>
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/config.h>
+#include <config_utilities/factory.h>
+#include <config_utilities/validation.h>
 #include <cv_bridge/cv_bridge.hpp>
 #include <ianvs/node_handle.h>
 #include <khronos/utils/geometry_utils.h>

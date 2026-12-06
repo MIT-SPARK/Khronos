@@ -6,7 +6,6 @@
 #include <thread>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
 #include <hydra/utils/logging.h>
 #include <hydra/utils/nearest_neighbor_utilities.h>
 #include <khronos/common/common_types.h>

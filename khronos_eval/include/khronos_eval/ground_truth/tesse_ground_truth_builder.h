@@ -8,7 +8,6 @@
 #include <utility>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
 #include <hydra/common/labelspace.h>
 #include <hydra/common/semantic_color_map.h>
 #include <hydra/utils/nearest_neighbor_utilities.h>

@@ -37,6 +37,10 @@
 
 #include "khronos/active_window/change_detection/transformation_getter.h"
 
+#include <config_utilities/config.h>
+#include <config_utilities/factory.h>
+#include <config_utilities/validation.h>
+
 namespace khronos {
 namespace {
 

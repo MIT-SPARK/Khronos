@@ -6,7 +6,6 @@
 #include <utility>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
 #include <hydra/common/semantic_color_map.h>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/image.hpp>

@@ -37,6 +37,10 @@
 
 #include "khronos/active_window/active_window.h"
 
+#include <config_utilities/config.h>
+#include <config_utilities/factory.h>
+#include <config_utilities/printing.h>
+#include <config_utilities/validation.h>
 #include <hydra/input/sensor_utilities.h>
 #include <hydra/reconstruction/integration_masking.h>
 #include <hydra/utils/logging.h>

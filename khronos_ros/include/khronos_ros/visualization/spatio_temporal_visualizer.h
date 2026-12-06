@@ -42,7 +42,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
 #include <config_utilities/dynamic_config.h>
 #include <hydra/common/robot_prefix_config.h>
 #include <hydra/utils/verbosity_config.h>

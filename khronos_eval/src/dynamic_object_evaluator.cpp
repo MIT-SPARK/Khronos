@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <filesystem>
 
+#include <config_utilities/config.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <khronos/utils/khronos_attribute_utils.h>
 #include <khronos/utils/output_file_utils.h>

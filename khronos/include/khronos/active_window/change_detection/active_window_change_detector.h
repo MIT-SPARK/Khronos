@@ -43,6 +43,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include <config_utilities/virtual_config.h>
 #include <hydra/common/output_sink.h>
 #include <hydra/utils/verbosity_config.h>
 #include <spatial_hash/hash.h>

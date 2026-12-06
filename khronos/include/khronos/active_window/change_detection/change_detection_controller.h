@@ -41,8 +41,6 @@
 #include <memory>
 #include <string>
 
-#include <config_utilities/config_utilities.h>
-
 namespace khronos {
 
 /**

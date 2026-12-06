@@ -41,6 +41,7 @@
 
 #include <Eigen/Geometry>
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 

@@ -38,7 +38,6 @@
 #pragma once
 #include <string>
 
-#include <config_utilities/config_utilities.h>
 #include <hydra/utils/verbosity_config.h>
 #include <ianvs/node_handle.h>
 #include <std_msgs/msg/string.hpp>

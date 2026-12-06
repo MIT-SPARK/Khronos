@@ -41,7 +41,7 @@
 #include <string>
 #include <vector>
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/virtual_config.h>
 #include <hydra/active_window/active_window_module.h>
 #include <hydra/common/output_sink.h>
 #include <hydra/common/run_settings.h>

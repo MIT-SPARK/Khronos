@@ -1,4 +1,7 @@
+#include <config_utilities/config.h>
 #include <config_utilities/external_registry.h>
+#include <config_utilities/formatting/asl.h>
+#include <config_utilities/logging/log_to_stdout.h>
 #include <config_utilities/parsing/context.h>
 #include <config_utilities/settings.h>
 #include <hydra/common/run_settings.h>

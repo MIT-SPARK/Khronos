@@ -42,6 +42,9 @@
 #include <thread>
 #include <vector>
 
+#include <config_utilities/config.h>
+#include <config_utilities/types/conversions.h>
+#include <config_utilities/validation.h>
 #include <hydra/reconstruction/index_getter.h>
 #include <hydra/utils/logging.h>
 #include <spatial_hash/neighbor_utils.h>

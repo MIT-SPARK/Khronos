@@ -37,7 +37,8 @@
 
 #include "khronos/backend/reconciliation/mesh/mesh_merger.h"
 
-#include "config_utilities/config_utilities.h"
+#include <config_utilities/config.h>
+#include <config_utilities/validation.h>
 
 namespace khronos {
 

@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <filesystem>
 
+#include <config_utilities/config.h>
 #include <config_utilities/types/path.h>
+#include <config_utilities/validation.h>
 #include <cv_bridge/cv_bridge.hpp>
 #include <geometry_msgs/msg/point_stamped.hpp>
 #include <hydra/utils/logging.h>

@@ -39,7 +39,7 @@
 
 #include <memory>
 
-#include <config_utilities/config_utilities.h>
+#include <config_utilities/virtual_config.h>
 
 #include "khronos/backend/change_detection/background/background_change_detector.h"
 #include "khronos/backend/change_detection/objects/object_change_detector.h"

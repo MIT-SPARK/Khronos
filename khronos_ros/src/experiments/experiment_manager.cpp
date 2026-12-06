@@ -46,6 +46,9 @@
 #include <stdexcept>
 #include <string>
 
+#include <config_utilities/config.h>
+#include <config_utilities/printing.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <ianvs/spin_functions.h>
 #include <khronos/common/common_types.h>

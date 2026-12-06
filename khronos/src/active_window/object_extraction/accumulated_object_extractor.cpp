@@ -37,6 +37,8 @@
 
 #include "khronos/active_window/object_extraction/accumulated_object_extractor.h"
 
+#include <config_utilities/config.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <spatial_hash/grid.h>
 

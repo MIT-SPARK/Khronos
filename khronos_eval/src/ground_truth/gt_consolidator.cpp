@@ -2,8 +2,9 @@
 
 #include <filesystem>
 
-#include <config_utilities/parsing/yaml.h>
+#include <config_utilities/config.h>
 #include <config_utilities/types/path.h>
+#include <config_utilities/validation.h>
 #include <hydra/utils/csv_reader.h>
 #include <hydra/utils/logging.h>
 
