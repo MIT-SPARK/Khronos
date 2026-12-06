@@ -43,6 +43,7 @@
 
 #include <config_utilities/config.h>
 #include <config_utilities/validation.h>
+#include <gtsam/inference/Symbol.h>
 #include <hydra/backend/mst_factors.h>
 #include <hydra/utils/logging.h>
 #include <hydra/utils/pgmo_mesh_traits.h>
