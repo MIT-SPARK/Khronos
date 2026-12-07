@@ -38,7 +38,6 @@
 #pragma once
 #include <vector>
 
-#include <config_utilities/factory.h>
 #include <hydra/utils/verbosity_config.h>
 
 #include "khronos/backend/change_detection/background/background_change_detector.h"
@@ -79,13 +78,6 @@ class RayBackgroundChangeDetector : public BackgroundChangeDetector {
 
   // Utility functions.
   ChangeState checkVertex(const spark_dsg::Mesh& mesh, size_t index) const;
-
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<BackgroundChangeDetector,
-                                     RayBackgroundChangeDetector,
-                                     RayBackgroundChangeDetector::Config,
-                                     RayVerificator::Ptr,
-                                     RayChangeDetector::Ptr>("RayBackgroundChangeDetector");
 };
 
 void declare_config(RayBackgroundChangeDetector::Config& config);

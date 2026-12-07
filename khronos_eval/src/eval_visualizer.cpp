@@ -3,6 +3,7 @@
 #include <filesystem>
 
 #include <config_utilities/config.h>
+#include <config_utilities/dynamic_config.h>
 #include <config_utilities/types/path.h>
 #include <hydra/utils/csv_reader.h>
 #include <hydra/utils/logging.h>
@@ -25,7 +26,8 @@ void declare_config(EvalVisualizer::Config& config) {
 }
 
 EvalVisualizer::EvalVisualizer(const Config& _config, ianvs::NodeHandle nh)
-    : config("khronos/eval_vis", _config), nh_(nh) {
+    : config_(std::make_unique<config::DynamicConfig<Config>>("khronos/eval_vis", _config)),
+      nh_(nh) {
   // ROS.
   centroid_gt_pub_ = nh_.create_publisher<Marker>("centroids_gt", 1);
   centroid_dsg_pub_ = nh_.create_publisher<Marker>("centroids_dsg", 1);
@@ -42,8 +44,10 @@ EvalVisualizer::EvalVisualizer(const Config& _config, ianvs::NodeHandle nh)
   loadData();
 
   // Register dynamic reconfigure.
-  config.setCallback(std::bind(&EvalVisualizer::reset, this));
+  config_->setCallback(std::bind(&EvalVisualizer::reset, this));
 }
+
+EvalVisualizer::~EvalVisualizer() = default;
 
 void EvalVisualizer::start() {
   using namespace std::chrono_literals;
@@ -67,12 +71,12 @@ void EvalVisualizer::draw() {
   header_.stamp = nh_.now();
 
   // Get the right data.
-  size_t robot_time_idx = config.get().robot_time;
-  size_t query_time_idx = config.get().query_time;
-  if (config.get().robot_time != previous_robot_time_idx_ ||
-      config.get().query_time != previous_query_time_idx_) {
-    previous_robot_time_idx_ = config.get().robot_time;
-    previous_query_time_idx_ = config.get().query_time;
+  size_t robot_time_idx = config_->get().robot_time;
+  size_t query_time_idx = config_->get().query_time;
+  if (config_->get().robot_time != previous_robot_time_idx_ ||
+      config_->get().query_time != previous_query_time_idx_) {
+    previous_robot_time_idx_ = config_->get().robot_time;
+    previous_query_time_idx_ = config_->get().query_time;
     if (robot_time_idx >= data_.size()) {
       HYDRA_LOG(WARNING,
                 "Robot time index {} is out of bounds (max: {})",
@@ -117,7 +121,7 @@ void EvalVisualizer::drawCentroids(const VisData& data) {
     // Create the markers.
     Marker marker;
     marker.type = Marker::SPHERE_LIST;
-    marker.scale = setScale(config.get().centroid_scale);
+    marker.scale = setScale(config_->get().centroid_scale);
     marker.pose.orientation.w = 1.0;
     marker.header = header_;
     marker.action = Marker::ADD;
@@ -136,7 +140,7 @@ void EvalVisualizer::drawCentroids(const VisData& data) {
     // Add GT.
     marker.points.clear();
     marker.colors.clear();
-    const Point offset = Point(0, 0, config.get().z_offset);
+    const Point offset = Point(0, 0, config_->get().z_offset);
     for (const auto& [_, object] : data.gt_objects) {
       marker.points.push_back(setPoint(object.centroid + offset));
       marker.colors.push_back(setColor(coloring_fn(object)));
@@ -165,7 +169,7 @@ void EvalVisualizer::drawBboxes(const VisData& data) {
     // Create the markers.
     Marker marker;
     marker.type = Marker::LINE_LIST;
-    marker.scale = setScale(config.get().bbox_scale);
+    marker.scale = setScale(config_->get().bbox_scale);
     marker.pose.orientation.w = 1.0;
     marker.header = header_;
     marker.action = Marker::ADD;
@@ -192,7 +196,7 @@ void EvalVisualizer::drawBboxes(const VisData& data) {
     // Add GT.
     marker.points.clear();
     marker.colors.clear();
-    const Point offset = Point(0, 0, config.get().z_offset);
+    const Point offset = Point(0, 0, config_->get().z_offset);
     for (const auto& [_, object] : data.gt_objects) {
       const Color color = coloring_fn(object);
       BoundingBox bbox = object.bbox;
@@ -232,10 +236,10 @@ void EvalVisualizer::drawAssociations(const VisData& data) {
     association_marker_ = std::make_unique<MarkerArray>();
     Marker msg;
     msg.type = Marker::LINE_LIST;
-    msg.scale.x = config.get().association_scale;
+    msg.scale.x = config_->get().association_scale;
     msg.pose.orientation.w = 1.f;
     msg.header = header_;
-    const Point offset = Point(0, 0, config.get().z_offset);
+    const Point offset = Point(0, 0, config_->get().z_offset);
 
     // Get all associations setup.
     std::unordered_map<std::string, int> num_association_in_dsg, num_association_in_gt;
@@ -312,13 +316,13 @@ void EvalVisualizer::drawObjectIds(const VisData& data) {
 
     Marker msg;
     msg.type = Marker::TEXT_VIEW_FACING;
-    msg.scale.z = config.get().id_scale;
+    msg.scale.z = config_->get().id_scale;
     msg.pose.orientation.w = 1.f;
     msg.header = header_;
     msg.color.a = 1.f;
     msg.action = Marker::ADD;
     int id = 0;
-    const float z_offset = (config.get().centroid_scale + config.get().id_scale) / 2.f + 0.05f;
+    const float z_offset = (config_->get().centroid_scale + config_->get().id_scale) / 2.f + 0.05f;
 
     // DSG.
     for (const auto& [_, object] : data.dsg_objects) {
@@ -341,7 +345,7 @@ void EvalVisualizer::drawObjectIds(const VisData& data) {
       msg.id = id++;
       msg.text = object.id;
       msg.pose.position = setPoint(object.centroid);
-      msg.pose.position.z += z_offset + config.get().z_offset;
+      msg.pose.position.z += z_offset + config_->get().z_offset;
       object_id_gt_marker_->markers.push_back(msg);
     }
     num_id_markers = object_id_gt_marker_->markers.size();
@@ -363,7 +367,7 @@ void EvalVisualizer::drawObjectIds(const VisData& data) {
 }
 
 std::function<Color(const VisObject&)> EvalVisualizer::getObjectColoringFunction() const {
-  switch (config.get().object_color) {
+  switch (config_->get().object_color) {
     case Config::ColorMode::Presence:
       return [](const VisObject& object) {
         if (object.is_present) {
@@ -398,7 +402,7 @@ std::function<Color(const VisObject&)> EvalVisualizer::getObjectColoringFunction
 
 void EvalVisualizer::loadData() {
   // Get the file names and check if they exist.
-  const auto visualization_directory = config.get().visualization_directory;
+  const auto visualization_directory = config_->get().visualization_directory;
   if (visualization_directory.empty()) {
     HYDRA_LOG(FATAL, "Param 'visualization_directory' not set.");
   }

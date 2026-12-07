@@ -40,10 +40,24 @@
 #include <numeric>
 
 #include <config_utilities/config.h>
+#include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
 #include <hydra/common/run_settings.h>
 
 namespace khronos {
+
+namespace {
+
+const auto ray_object_change_detector_registration =
+    config::RegistrationWithConfig<ObjectChangeDetector,
+                                   RayObjectChangeDetector,
+                                   RayObjectChangeDetector::Config,
+                                   RayVerificator::Ptr,
+                                   RayChangeDetector::Ptr>("RayObjectChangeDetector");
+
+}  // namespace
+
+ObjectChangeDetector::~ObjectChangeDetector() = default;
 
 void declare_config(RayObjectChangeDetector::Config& config) {
   using namespace config;

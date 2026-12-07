@@ -39,8 +39,6 @@
 
 #include <vector>
 
-#include <config_utilities/factory.h>
-
 #include "khronos/backend/change_detection/objects/object_change_detector.h"
 #include "khronos/backend/change_detection/ray_change_detector.h"
 #include "khronos/backend/change_detection/ray_verificator.h"
@@ -85,13 +83,6 @@ class RayObjectChangeDetector : public ObjectChangeDetector {
 
   // cached values.
   const uint64_t time_filtering_threshold_ns_;
-
-  inline static const auto registration_ =
-      config::RegistrationWithConfig<ObjectChangeDetector,
-                                     RayObjectChangeDetector,
-                                     RayObjectChangeDetector::Config,
-                                     RayVerificator::Ptr,
-                                     RayChangeDetector::Ptr>("RayObjectChangeDetector");
 };
 
 void declare_config(RayObjectChangeDetector::Config& config);

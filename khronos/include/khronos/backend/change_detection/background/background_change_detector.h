@@ -50,7 +50,7 @@ class BackgroundChangeDetector {
  public:
   // Construction.
   BackgroundChangeDetector() = default;
-  virtual ~BackgroundChangeDetector() = default;
+  virtual ~BackgroundChangeDetector();
 
   // Perform change detection.
   /**

@@ -3,6 +3,7 @@
 #include <filesystem>
 
 #include <config_utilities/config.h>
+#include <config_utilities/dynamic_config.h>
 #include <config_utilities/validation.h>
 #include <hydra/utils/logging.h>
 #include <khronos/common/common_types.h>
@@ -34,7 +35,7 @@ ChangeDetectionVisualizer::ChangeDetectionVisualizer(const StaticConfig& config,
                                                      ianvs::NodeHandle nh,
                                                      std::shared_ptr<const DynamicSceneGraph> graph)
     : config(config::checkValid(config)),
-      dynamic_config_("khronos/eval_vis"),
+      dynamic_config_(std::make_unique<config::DynamicConfig<DynamicConfig>>("khronos/eval_vis")),
       nh_(nh),
       graph_(std::move(graph)) {
   // ROS.
@@ -47,8 +48,10 @@ ChangeDetectionVisualizer::ChangeDetectionVisualizer(const StaticConfig& config,
   header_.frame_id = "world";
 
   // Register dynamic reconfigure.
-  dynamic_config_.setCallback(std::bind(&ChangeDetectionVisualizer::reset, this));
+  dynamic_config_->setCallback(std::bind(&ChangeDetectionVisualizer::reset, this));
 }
+
+ChangeDetectionVisualizer::~ChangeDetectionVisualizer() = default;
 
 void ChangeDetectionVisualizer::start() {
   using namespace std::chrono_literals;
@@ -64,7 +67,7 @@ void ChangeDetectionVisualizer::reset() {
   hash_marker_.reset();
 
   // Reset the ray verificator if the policy changed.
-  const auto dynamic_config = dynamic_config_.get();
+  const auto dynamic_config = dynamic_config_->get();
   if (dynamic_config.ray_policy != previous_ray_policy_) {
     previous_ray_policy_ = dynamic_config.ray_policy;
     ray_verificator_.reset();
@@ -95,7 +98,7 @@ void ChangeDetectionVisualizer::drawRays() {
     return;
   }
 
-  const auto dynamic_config = dynamic_config_.get();
+  const auto dynamic_config = dynamic_config_->get();
   if (!point_marker_) {
     // Select the Points.
     size_t idx = dynamic_config.point_id;
@@ -235,7 +238,7 @@ void ChangeDetectionVisualizer::drawHashBlock() {
 
   if (!hash_marker_) {
     // Select the Points.
-    size_t idx = dynamic_config_.get().point_id;
+    size_t idx = dynamic_config_->get().point_id;
     if (idx >= object_->mesh.numVertices()) {
       // No need to warn here, this is already done in drawRays.
       idx = object_->mesh.numVertices() - 1;
@@ -270,7 +273,7 @@ void ChangeDetectionVisualizer::setupRayVerificator() {
   }
 
   // Create the ray verificator.
-  const auto dynamic_config = dynamic_config_.get();
+  const auto dynamic_config = dynamic_config_->get();
   RayVerificator::Config config_rv = config.ray_verificator;
   config_rv.ray_policy = static_cast<RayVerificator::Config::RayPolicy>(dynamic_config.ray_policy);
   ray_verificator_ = std::make_unique<RayVerificator>(config_rv);
@@ -285,7 +288,7 @@ void ChangeDetectionVisualizer::setupObject() {
   }
 
   // Select the object.
-  const auto dynamic_config = dynamic_config_.get();
+  const auto dynamic_config = dynamic_config_->get();
   const auto& layer = graph_->getLayer(DsgLayers::OBJECTS);
   NodeSymbol symbol('O', dynamic_config.object_id);
   if (!layer.hasNode(symbol)) {

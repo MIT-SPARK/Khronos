@@ -50,7 +50,7 @@ class MotionDetector {
  public:
   // Construction.
   MotionDetector() = default;
-  virtual ~MotionDetector() = default;
+  virtual ~MotionDetector();
 
   // Inputs.
   /**

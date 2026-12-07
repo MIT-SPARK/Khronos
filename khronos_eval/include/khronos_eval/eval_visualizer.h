@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -7,11 +8,15 @@
 #include <unordered_map>
 #include <vector>
 
-#include <config_utilities/dynamic_config.h>
 #include <ianvs/node_handle.h>
 #include <khronos/common/common_types.h>
 #include <visualization_msgs/msg/marker.hpp>
 #include <visualization_msgs/msg/marker_array.hpp>
+
+namespace config {
+template <typename ConfigT>
+struct DynamicConfig;
+}  // namespace config
 
 namespace khronos {
 
@@ -56,12 +61,12 @@ class EvalVisualizer {
   };
 
   EvalVisualizer(const Config& config, ianvs::NodeHandle nh);
-  virtual ~EvalVisualizer() = default;
+  virtual ~EvalVisualizer();
 
   void start();
 
  private:
-  config::DynamicConfig<Config> config;
+  std::unique_ptr<config::DynamicConfig<Config>> config_;
 
   // ROS.
   ianvs::NodeHandle nh_;
