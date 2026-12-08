@@ -43,6 +43,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -53,10 +54,12 @@
 #include <nlohmann/json.hpp>
 #include <opencv2/core.hpp>
 
-#include "khronos/active_window/data/frame_data_buffer.h"
+#include "khronos/active_window/data/frame_data.h"
 #include "khronos/active_window/data/track.h"
 
 namespace khronos {
+
+class FrameDataBuffer;
 
 /**
  * @brief Logs the observations of tracks handed to object extraction to disk (format: Hydra's
@@ -136,15 +139,15 @@ class TrackLogger {
   EvictedObservations takeEvicted(const Track& track);
 
   /**
-   * @brief Queue the track and its frames (all observations with a semantic cluster whose frame is
-   * in the buffer or in `evicted`) for writing. Never throws.
-   * @param extracted Whether object extraction produced a node for the track
-   * @param evicted Snapshots of the track's observations whose frames left the buffer
+   * @brief Queue retained observations for writing. Never throws.
+   * @param extracted Whether object extraction produced a node for the track.
+   * @param evicted Retained observation records and selected compressed images.
+   * @param frames Optional additional frames supplied by the caller.
    */
   void log(const Track& track,
-           const FrameDataBuffer& frame_data,
            bool extracted,
-           EvictedObservations evicted = {});
+           EvictedObservations evicted = {},
+           const FrameDataBuffer* frames = nullptr);
 
   //! Block until all queued tracks are written
   void flush();
@@ -162,7 +165,9 @@ class TrackLogger {
   };
 
   struct Request {
-    Track track;
+    int track_id = 0;
+    std::set<int> absorbed_track_ids;
+    std::optional<int> semantic_label;
     std::vector<Source> sources;
     bool extracted;
   };

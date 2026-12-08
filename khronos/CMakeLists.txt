@@ -45,6 +45,7 @@ add_library(${PROJECT_NAME}
         src/active_window/change_detection/active_window_change_detector.cpp
         src/active_window/change_detection/change_detection_controller.cpp
         src/active_window/change_detection/transformation_getter.cpp
+        src/active_window/data/accumulated_shape.cpp
         src/active_window/data/frame_data_buffer.cpp
         src/active_window/data/track.cpp
         src/active_window/integration/object_integrator.cpp

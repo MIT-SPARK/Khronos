@@ -52,14 +52,11 @@ class ObjectExtractor {
 
   using Task = std::function<KhronosObjectAttributes::Ptr(const Track&)>;
 
-  virtual void update(const FrameData::Ptr& /* data */, const Tracks& /* tracks */) {}
+  virtual void update(const FrameData::Ptr& /* data */, Tracks& /* tracks */) {}
 
   //! Prepare immutable inputs on the ingestion thread before queuing extraction.
-  virtual Task prepare() {
-    return [this](const Track& track) { return extractObject(track); };
-  }
-
-  virtual KhronosObjectAttributes::Ptr extractObject(const Track& /* track */) { return nullptr; }
+  //! The extractor must outlive tasks prepared from it.
+  virtual Task prepare() = 0;
 };
 
 }  // namespace khronos

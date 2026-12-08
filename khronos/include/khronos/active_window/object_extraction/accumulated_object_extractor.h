@@ -37,6 +37,8 @@
 
 #pragma once
 
+#include <set>
+
 #include <config_utilities/factory.h>
 #include <hydra/utils/verbosity_config.h>
 
@@ -44,11 +46,7 @@
 
 namespace khronos {
 
-/**
- * @brief Extracts objects directly from the geometry the tracker accumulated (requires the tracker
- * to run with accumulate_voxels). No reconstruction: the confirmed voxel centers become the
- * object's mesh vertices (points, no faces) and the accumulated bounding box its bounding box.
- */
+//! Accumulates static point geometry during ingestion without retaining RGB-D frames.
 class AccumulatedObjectExtractor : public ObjectExtractor {
  public:
   struct Config : hydra::VerbosityConfig {
@@ -61,6 +59,18 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
     float min_object_volume = 0.1f;
     float max_object_volume = 4.0f;
 
+    AccumulatedShape::Config geometry;
+    //! Fit bounds to retained points instead of their complete voxel cubes.
+    bool fit_point_bounds = false;
+    //! Fraction trimmed from each coordinate tail of retained geometry.
+    float extent_trim_fraction = 0.0f;
+    //! Padding around trimmed extents, in geometry voxels.
+    float extent_padding = 1.0f;
+    //! Weight extent quantiles by observed pixels rather than retained point count.
+    bool weight_extents_by_observations = true;
+    //! Range tolerance for projective visibility evidence in meters.
+    float depth_tolerance_m = 0.1f;
+
     //! Keep only the largest connected component of confirmed geometry.
     bool only_largest_component = false;
     //! Maximum separation between connected voxel centers in meters.
@@ -71,9 +81,19 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
 
   virtual ~AccumulatedObjectExtractor() = default;
 
-  KhronosObjectAttributes::Ptr extractObject(const Track& track) override;
+  void update(const FrameData::Ptr& data, Tracks& tracks) override;
+
+  Task prepare() override {
+    return [this](const Track& track) { return extractObject(track); };
+  }
+
+  KhronosObjectAttributes::Ptr extractObject(const Track& track);
 
  private:
+  void updateVisibility(const FrameData& data,
+                        const std::set<int>& ids,
+                        AccumulatedShape& shape) const;
+
   inline static const auto registration_ =
       config::RegistrationWithConfig<ObjectExtractor,
                                      AccumulatedObjectExtractor,

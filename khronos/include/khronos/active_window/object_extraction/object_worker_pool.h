@@ -71,7 +71,7 @@ class ObjectWorkerPool {
     TimeStamp stamp;
     Track track;
     ObjectExtractor::Task task;
-    //! The track's observations in frames the buffer already dropped (for the logger)
+    //! Retained observation records and selected compressed images for the logger.
     TrackLogger::EvictedObservations evicted;
   };
 

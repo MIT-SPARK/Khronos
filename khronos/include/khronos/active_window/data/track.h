@@ -44,6 +44,7 @@
 
 #include <spatial_hash/hash.h>
 
+#include "khronos/active_window/data/accumulated_shape.h"
 #include "khronos/active_window/data/measurement_clusters.h"
 #include "khronos/common/common_types.h"
 
@@ -143,6 +144,9 @@ struct Track {
   //! Semantic information associated with the track
   std::optional<SemanticClusterInfo> semantics;
   size_t num_features = 0;
+
+  //! Shape evidence owned by the static extractor, separate from association voxels.
+  std::optional<AccumulatedShape> shape;
 
   //! Dynamic measurements retained independently of RGB-D history.
   std::vector<TrajectorySample> trajectory;

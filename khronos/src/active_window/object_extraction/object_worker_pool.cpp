@@ -101,6 +101,7 @@ size_t ObjectWorkerPool::numRunning() const { return curr_workers_; }
 void ObjectWorkerPool::submit(TimeStamp stamp, Track track) {
   using hydra::NodeUpdate;
 
+  Timer timer("active_window/prepare_object", stamp);
   auto evicted = logger_ ? logger_->takeEvicted(track) : TrackLogger::EvictedObservations{};
 
   ObjectExtractor::Task task;
@@ -112,7 +113,7 @@ void ObjectWorkerPool::submit(TimeStamp stamp, Track track) {
 
   if (!task) {
     if (logger_) {
-      logger_->log(track, FrameDataBuffer({}), false, std::move(evicted));
+      logger_->log(track, false, std::move(evicted));
     }
 
     std::lock_guard<std::mutex> lock(output_mutex_);
@@ -127,6 +128,7 @@ void ObjectWorkerPool::submit(TimeStamp stamp, Track track) {
 }
 
 void ObjectWorkerPool::update(const FrameData::Ptr& data, Tracks& tracks) {
+  Timer timer("active_window/update_objects", data->input.timestamp_ns);
   if (dynamic_extractor_) {
     dynamic_extractor_->update(*data, tracks);
   }
@@ -187,7 +189,7 @@ void ObjectWorkerPool::runOnce(Request::Ptr req) const {
   ElapsedTimeRecorder::instance().record("active_window/extract_object", req->stamp, stop - start);
 
   if (logger_) {
-    logger_->log(req->track, FrameDataBuffer({}), attrs != nullptr, std::move(req->evicted));
+    logger_->log(req->track, attrs != nullptr, std::move(req->evicted));
   }
 
   if (attrs) {

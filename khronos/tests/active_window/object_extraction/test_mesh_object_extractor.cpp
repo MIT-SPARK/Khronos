@@ -172,9 +172,11 @@ TEST(MeshObjectExtractor, PreparedJobPreservesHistoryAcrossEviction) {
   config.min_object_reconstruction_observations = 1;
   config.only_extract_reconstructed_objects = true;
   MeshObjectExtractor extractor(config);
-  extractor.update(frame, {track});
+  Tracks tracks{track};
+  extractor.update(frame, tracks);
   auto job = extractor.prepare();
-  extractor.update(makePlane(), {});
+  Tracks empty;
+  extractor.update(makePlane(), empty);
   frame.reset();
   EXPECT_FALSE(early.expired());
   const auto object = job(track);

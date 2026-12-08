@@ -37,7 +37,9 @@
 
 #include "khronos/active_window/object_extraction/accumulated_object_extractor.h"
 
+#include <algorithm>
 #include <cmath>
+#include <set>
 
 #include <config_utilities/config.h>
 #include <config_utilities/validation.h>
@@ -102,6 +104,46 @@ BoundingBox voxelBounds(const GlobalIndexSet& voxels, float voxel_size) {
   return box;
 }
 
+std::pair<Point, Point> trimmedExtent(const AccumulatedShape::PointCloud& cloud,
+                                      float fraction,
+                                      bool weighted) {
+  Point lower;
+  Point upper;
+  for (int axis = 0; axis < 3; ++axis) {
+    std::vector<std::pair<float, double>> coordinates;
+    double total = 0;
+    for (size_t i = 0; i < cloud.points.size(); ++i) {
+      const auto weight = weighted ? cloud.weights[i] : 1.0;
+      coordinates.emplace_back(cloud.points[i][axis], weight);
+      total += weight;
+    }
+
+    std::sort(coordinates.begin(), coordinates.end());
+    const auto tail = fraction * (weighted ? total : total - 1);
+    double count = 0;
+    lower[axis] = coordinates.front().first;
+    for (const auto& [coordinate, weight] : coordinates) {
+      count += weight;
+      if (count > tail) {
+        lower[axis] = coordinate;
+        break;
+      }
+    }
+
+    count = 0;
+    upper[axis] = coordinates.back().first;
+    for (auto it = coordinates.rbegin(); it != coordinates.rend(); ++it) {
+      count += it->second;
+      if (count > tail) {
+        upper[axis] = it->first;
+        break;
+      }
+    }
+  }
+
+  return {lower, upper};
+}
+
 }  // namespace
 
 void declare_config(AccumulatedObjectExtractor::Config& config) {
@@ -111,6 +153,14 @@ void declare_config(AccumulatedObjectExtractor::Config& config) {
   field(config.min_object_allocation_confidence, "min_object_allocation_confidence");
   field(config.min_object_volume, "min_object_volume", "m^3");
   field(config.max_object_volume, "max_object_volume", "m^3");
+  field(config.geometry, "geometry");
+  field(config.fit_point_bounds, "fit_point_bounds");
+  field(config.extent_trim_fraction, "extent_trim_fraction");
+  field(config.extent_padding, "extent_padding", "voxels");
+  check(config.extent_padding, GE, 0.0f, "extent_padding");
+  field(config.weight_extents_by_observations, "weight_extents_by_observations");
+  field(config.depth_tolerance_m, "depth_tolerance_m", "m");
+  check(config.depth_tolerance_m, GT, 0.0f, "depth_tolerance_m");
   field(config.only_largest_component, "only_largest_component");
   field(config.component_radius_m, "component_radius_m", "m");
 
@@ -118,11 +168,106 @@ void declare_config(AccumulatedObjectExtractor::Config& config) {
       config.min_object_allocation_confidence, 0.0f, 1.0f, "min_object_allocation_confidence");
   check(config.min_object_volume, GE, 0.0f, "min_object_volume");
   check(config.max_object_volume, GE, config.min_object_volume, "max_object_volume");
+  check(config.extent_trim_fraction, GE, 0.0f, "extent_trim_fraction");
+  check(config.extent_trim_fraction, LT, 0.5f, "extent_trim_fraction");
   check(config.component_radius_m, GT, 0.0f, "component_radius_m");
 }
 
 AccumulatedObjectExtractor::AccumulatedObjectExtractor(const Config& config)
     : config(config::checkValid(config)) {}
+
+void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, Tracks& tracks) {
+  const AccumulatedShape::Frame frame{data->input.timestamp_ns, data->input.getSensor().name};
+  for (auto& track : tracks) {
+    if (track.is_dynamic) {
+      continue;
+    }
+
+    std::set<int> ids;
+    for (const auto& obs : track.observations) {
+      if (obs.stamp == frame.first && obs.sensor == frame.second && obs.semantic_cluster_id >= 0) {
+        ids.insert(obs.semantic_cluster_id);
+      }
+    }
+
+    if (ids.empty()) {
+      continue;
+    }
+
+    std::set<size_t> pixels;
+    std::vector<std::pair<size_t, Point>> points;
+    for (const auto& cluster : data->semantic_clusters) {
+      if (!ids.count(cluster.id)) {
+        continue;
+      }
+
+      for (const auto& pixel : cluster.pixels) {
+        if (pixel.u < 0 || pixel.v < 0 || pixel.u >= data->input.vertex_map.cols ||
+            pixel.v >= data->input.vertex_map.rows) {
+          continue;
+        }
+
+        const auto index = static_cast<size_t>(pixel.v) * data->input.vertex_map.cols + pixel.u;
+        if (!pixels.insert(index).second) {
+          continue;
+        }
+
+        const auto& vertex = data->input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
+        points.emplace_back(index, Point(vertex[0], vertex[1], vertex[2]));
+      }
+    }
+
+    if (!track.shape) {
+      track.shape.emplace(config.geometry);
+    }
+
+    track.shape->add(frame, points);
+    if (config.geometry.projective_consistency) {
+      updateVisibility(*data, ids, *track.shape);
+    }
+  }
+}
+
+void AccumulatedObjectExtractor::updateVisibility(const FrameData& data,
+                                                  const std::set<int>& ids,
+                                                  AccumulatedShape& shape) const {
+  if (data.input.range_image.empty() || data.object_image.empty()) {
+    return;
+  }
+
+  const auto sensor_T_world = data.input.getSensorPose().inverse().cast<float>();
+  const auto& sensor = data.input.getSensor();
+  const auto& mask = sensor.getStaticMask();
+  shape.updateVisibility(
+      {data.input.timestamp_ns, sensor.name}, [&](const Point& point) -> std::optional<bool> {
+        const Point local = sensor_T_world * point;
+        const auto range = local.norm();
+        int col;
+        int row;
+        if (range < sensor.min_range() || range > sensor.max_range() ||
+            !sensor.projectPointToImagePlane(local, col, row) || col < 0 || row < 0 ||
+            col >= data.input.range_image.cols || row >= data.input.range_image.rows) {
+          return std::nullopt;
+        }
+
+        if ((!mask.empty() && mask.at<uint8_t>(row, col)) ||
+            (!data.input.color_mask.empty() && !data.input.color_mask.at<uint8_t>(row, col))) {
+          return std::nullopt;
+        }
+
+        const auto observed = data.input.range_image.at<float>(row, col);
+        if (!std::isfinite(observed) || observed < sensor.min_range() ||
+            observed > sensor.max_range() || range > observed + config.depth_tolerance_m) {
+          return std::nullopt;
+        }
+
+        if (observed > range + config.depth_tolerance_m) {
+          return false;
+        }
+
+        return ids.count(data.object_image.at<int>(row, col)) != 0;
+      });
+}
 
 KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(const Track& track) {
   if (track.is_dynamic) {
@@ -138,28 +283,40 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(const Tra
     return nullptr;
   }
 
-  if (!track.accumulated_bounding_box.isValid()) {
-    if (track.accumulated_voxels.empty()) {
-      HYDRA_LOG_FIRST_N(WARNING,
-                        1,
-                        "{}Track {} has no accumulated voxels. Run the "
-                        "tracker with accumulate_voxels: true.",
-                        config.get_log_prefix(),
-                        track.id);
-    }
-
-    MLOG(3, "Dropping track {}: no confirmed voxels.", track.id);
+  if (!track.shape) {
     return nullptr;
   }
 
-  auto voxels = track.confirmedVoxels();
+  auto voxels = track.shape->confirmed();
   if (config.only_largest_component) {
-    voxels = largestComponent(voxels, track.accumulated_voxel_size, config.component_radius_m);
+    voxels = largestComponent(voxels, track.shape->config().voxel_size, config.component_radius_m);
   }
 
-  const auto bbox = config.only_largest_component
-                        ? voxelBounds(voxels, track.accumulated_voxel_size)
-                        : track.accumulated_bounding_box;
+  auto cloud = track.shape->cloud(voxels);
+  if (cloud.points.empty()) {
+    return nullptr;
+  }
+
+  auto bbox = config.fit_point_bounds ? BoundingBox(cloud.points)
+                                      : voxelBounds(voxels, track.shape->config().voxel_size);
+  if (config.extent_trim_fraction > 0) {
+    const auto [lower, upper] =
+        trimmedExtent(cloud, config.extent_trim_fraction, config.weight_extents_by_observations);
+
+    const Point padding = Point::Constant(config.extent_padding * track.shape->config().voxel_size);
+    cloud.crop(lower - padding, upper + padding);
+    if (cloud.points.empty()) {
+      return nullptr;
+    }
+
+    bbox = BoundingBox(cloud.points);
+  }
+
+  if (config.fit_point_bounds || config.extent_trim_fraction > 0) {
+    bbox.dimensions =
+        bbox.dimensions.cwiseMax(Point::Constant(track.shape->config().voxel_size * 0.5f));
+  }
+
   const float volume = bbox.volume();
   if (volume < config.min_object_volume || volume > config.max_object_volume) {
     MLOG(3,
@@ -174,15 +331,19 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(const Tra
   auto object = std::make_unique<KhronosObjectAttributes>();
   object->bounding_box = bbox;
 
-  // Confirmed voxel centers as points, relative to the bounding box center.
-  object->mesh.resizeVertices(voxels.size());
+  object->mesh.resizeVertices(cloud.points.size());
   size_t i = 0;
-  for (const GlobalIndex& index : voxels) {
-    const Point center = spatial_hash::centerPointFromIndex(index, track.accumulated_voxel_size);
-    object->mesh.setPos(i++, center - bbox.world_P_center);
+  for (const auto& point : cloud.points) {
+    object->mesh.setPos(i, point - bbox.world_P_center);
+    ++i;
   }
 
-  MLOG(3, "Extracted track {} with volume {} and {} points.", track.id, volume, voxels.size());
+  MLOG(3,
+       "Extracted track {} with volume {} and {} points ({} retained statistics).",
+       track.id,
+       volume,
+       cloud.points.size(),
+       track.shape->evidenceRecords());
   if (track.semantics) {
     object->semantic_label = track.semantics->category_id;
     object->semantic_feature = track.semantics->feature;
