@@ -447,4 +447,30 @@ TEST(AccumulatedObjectExtractor, ComponentSupportPreservesSeparatedPartsAndRejec
   }
 }
 
+TEST(AccumulatedObjectExtractor, TrimmingPreservesRequestedVoxelBounds) {
+  Track track{};
+  track.confidence = 1;
+  AccumulatedShape::Config geometry;
+  geometry.min_observations = 1;
+  geometry.representation = AccumulatedShape::Representation::kSamples;
+  track.shape.emplace(geometry);
+  auto points = denseCubePoints(10);
+  points.emplace_back(points.size(), Point(5, 5, 5));
+  track.shape->add({1, "camera"}, points);
+  AccumulatedObjectExtractor::Config config;
+  config.min_object_volume = 0;
+  config.fit_point_bounds = false;
+  config.extent_trim_fraction = 0.025f;
+  const auto object = AccumulatedObjectExtractor(config).extractObject(track);
+  ASSERT_TRUE(object);
+  ASSERT_GT(object->mesh.numVertices(), 0u);
+  EXPECT_TRUE(object->bounding_box.dimensions.isApprox(Point::Constant(0.25f)));
+  EXPECT_TRUE(object->bounding_box.world_P_center.isApprox(Point::Constant(0.125f)));
+  for (size_t i = 0; i < object->mesh.numVertices(); ++i) {
+    const auto world = object->mesh.pos(i) + object->bounding_box.world_P_center;
+    EXPECT_GE(world.minCoeff(), 0.01f - 1.0e-6f);
+    EXPECT_LE(world.maxCoeff(), 0.21f + 1.0e-6f);
+  }
+}
+
 }  // namespace khronos

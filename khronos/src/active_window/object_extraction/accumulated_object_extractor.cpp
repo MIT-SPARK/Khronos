@@ -329,8 +329,6 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(const Tra
     return nullptr;
   }
 
-  auto bbox = config.fit_point_bounds ? BoundingBox(cloud.points)
-                                      : voxelBounds(voxels, track.shape->config().voxel_size);
   if (config.extent_trim_fraction > 0) {
     const auto [lower, upper] =
         trimmedExtent(cloud, config.extent_trim_fraction, config.weight_extents_by_observations);
@@ -341,10 +339,18 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(const Tra
       return nullptr;
     }
 
-    bbox = BoundingBox(cloud.points);
+    if (!config.fit_point_bounds) {
+      voxels.clear();
+      const auto voxel_size_inv = 1.0f / track.shape->config().voxel_size;
+      for (const auto& point : cloud.points) {
+        voxels.insert(spatial_hash::indexFromPoint<GlobalIndex>(point, voxel_size_inv));
+      }
+    }
   }
 
-  if (config.fit_point_bounds || config.extent_trim_fraction > 0) {
+  auto bbox = config.fit_point_bounds ? BoundingBox(cloud.points)
+                                      : voxelBounds(voxels, track.shape->config().voxel_size);
+  if (config.fit_point_bounds) {
     bbox.dimensions =
         bbox.dimensions.cwiseMax(Point::Constant(track.shape->config().voxel_size * 0.5f));
   }
