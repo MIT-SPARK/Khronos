@@ -78,9 +78,7 @@ size_t numKept(const Json& track) {
 }
 
 struct FailingExtractor : ObjectExtractor {
-  KhronosObjectAttributes::Ptr extractObject(const Track&, const FrameDataBuffer&) override {
-    return nullptr;
-  }
+  KhronosObjectAttributes::Ptr extractObject(const Track&) override { return nullptr; }
 };
 
 // All files below a directory, by relative path
@@ -264,14 +262,24 @@ TEST(TrackLogger, LogsFailedExtraction) {
 
   {
     ObjectWorkerPool pool(ObjectWorkerPool::Config{}, std::make_unique<FailingExtractor>(), logger);
-    pool.submit(0, track, buffer);
+    for (const auto& frame : buffer) {
+      Tracks tracks{track};
+      pool.update(frame, tracks);
+    }
+
+    pool.submit(0, track);
     pool.join();
   }
 
   {  // without an extractor tracks are still logged (as not extracted)
     ObjectWorkerPool pool(ObjectWorkerPool::Config{}, nullptr, logger);
     track.id = 5;
-    pool.submit(0, track, buffer);
+    for (const auto& frame : buffer) {
+      Tracks tracks{track};
+      pool.update(frame, tracks);
+    }
+
+    pool.submit(0, track);
   }
 
   logger->flush();
@@ -304,7 +312,12 @@ TEST(TrackLogger, KeepsImagesOfDroppedTracksWhenConfigured) {
   track.observations.emplace_back(10, 1, -1, "test_camera");
   {
     ObjectWorkerPool pool(ObjectWorkerPool::Config{}, std::make_unique<FailingExtractor>(), logger);
-    pool.submit(0, track, buffer);
+    for (const auto& frame : buffer) {
+      Tracks tracks{track};
+      pool.update(frame, tracks);
+    }
+
+    pool.submit(0, track);
     pool.join();
   }
 
@@ -534,7 +547,7 @@ TEST(TrackLogger, WorkerPoolPassesSnapshotsToTheLogger) {
   logger->snapshot(*makeFrame(makeCamera(), 10, makePixels(2)), {track});
   {
     ObjectWorkerPool pool(ObjectWorkerPool::Config{}, nullptr, logger);
-    pool.submit(0, track, FrameDataBuffer(FrameDataBuffer::Config{}));
+    pool.submit(0, track);
   }
 
   logger->flush();

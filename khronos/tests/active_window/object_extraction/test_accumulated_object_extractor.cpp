@@ -1,5 +1,6 @@
 #include <config_utilities/parsing/yaml.h>
 #include <gtest/gtest.h>
+#include <hydra/input/camera.h>
 #include <khronos/active_window/object_extraction/accumulated_object_extractor.h>
 #include <spatial_hash/grid.h>
 
@@ -35,7 +36,7 @@ TEST(AccumulatedObjectExtractor, CopiesConfirmedVoxelsAsPoints) {
   track.accumulateVoxels({GlobalIndex(5, 5, 5)}, 0.5f, 20, 2);
   auto extractor = makeExtractor();
 
-  const auto object = extractor.extractObject(track, FrameDataBuffer({}));
+  const auto object = extractor.extractObject(track);
   ASSERT_TRUE(object);
   EXPECT_TRUE(object->bounding_box.dimensions.isApprox(track.accumulated_bounding_box.dimensions));
   EXPECT_TRUE(
@@ -63,25 +64,25 @@ TEST(AccumulatedObjectExtractor, DropsInvalidTracks) {
   Track unconfirmed;
   unconfirmed.confidence = 1.0f;
   unconfirmed.accumulateVoxels(voxels, 0.5f, 10, 2);
-  EXPECT_FALSE(makeExtractor().extractObject(unconfirmed, FrameDataBuffer({})));
+  EXPECT_FALSE(makeExtractor().extractObject(unconfirmed));
 
   // Low confidence.
   Track low_confidence = makeStaticTrack(voxels);
   low_confidence.confidence = 0.2f;
-  EXPECT_FALSE(makeExtractor().extractObject(low_confidence, FrameDataBuffer({})));
+  EXPECT_FALSE(makeExtractor().extractObject(low_confidence));
 
   // Volume outside the range: the box is 1.0 x 0.5 x 0.5 = 0.25 m3.
   const Track track = makeStaticTrack(voxels);
-  EXPECT_TRUE(makeExtractor(0.2f, 0.3f).extractObject(track, FrameDataBuffer({})));
-  EXPECT_FALSE(makeExtractor(0.3f, 4.0f).extractObject(track, FrameDataBuffer({})));
-  EXPECT_FALSE(makeExtractor(0.0f, 0.2f).extractObject(track, FrameDataBuffer({})));
+  EXPECT_TRUE(makeExtractor(0.2f, 0.3f).extractObject(track));
+  EXPECT_FALSE(makeExtractor(0.3f, 4.0f).extractObject(track));
+  EXPECT_FALSE(makeExtractor(0.0f, 0.2f).extractObject(track));
 }
 
 TEST(AccumulatedObjectExtractor, DisconnectedOutliersDoNotInflateExtentOrVolume) {
   const GlobalIndexSet voxels{
       GlobalIndex(0, 0, 0), GlobalIndex(1, 0, 0), GlobalIndex(1, 1, 0), GlobalIndex(8, 8, 8)};
   const Track track = makeStaticTrack(voxels);
-  EXPECT_FALSE(makeExtractor(0.0f, 1.0f).extractObject(track, FrameDataBuffer({})));
+  EXPECT_FALSE(makeExtractor(0.0f, 1.0f).extractObject(track));
 
   AccumulatedObjectExtractor::Config config;
   config.only_largest_component = true;
@@ -89,7 +90,7 @@ TEST(AccumulatedObjectExtractor, DisconnectedOutliersDoNotInflateExtentOrVolume)
   config.min_object_volume = 0.0f;
   config.max_object_volume = 1.0f;
   AccumulatedObjectExtractor extractor(config);
-  const auto object = extractor.extractObject(track, FrameDataBuffer({}));
+  const auto object = extractor.extractObject(track);
   ASSERT_TRUE(object);
   EXPECT_EQ(object->mesh.numVertices(), 3u);
   EXPECT_TRUE(object->bounding_box.dimensions.isApprox(Point(1.0f, 1.0f, 0.5f)));
@@ -103,9 +104,9 @@ TEST(AccumulatedObjectExtractor, DisconnectedOutliersDoNotInflateExtentOrVolume)
 TEST(AccumulatedObjectExtractor, RejectsDynamicTracksWithValidStaticGeometry) {
   auto track = makeStaticTrack({GlobalIndex(0, 0, 0), GlobalIndex(1, 1, 1)});
   auto extractor = makeExtractor();
-  ASSERT_TRUE(extractor.extractObject(track, FrameDataBuffer({})));
+  ASSERT_TRUE(extractor.extractObject(track));
   track.is_dynamic = true;
-  EXPECT_FALSE(extractor.extractObject(track, FrameDataBuffer({})));
+  EXPECT_FALSE(extractor.extractObject(track));
 }
 
 TEST(AccumulatedObjectExtractor, CreatesFromYaml) {
@@ -117,6 +118,24 @@ TEST(AccumulatedObjectExtractor, CreatesFromYaml) {
   ASSERT_TRUE(derived);
   EXPECT_FLOAT_EQ(derived->config.min_object_allocation_confidence, 0.3f);
   EXPECT_FLOAT_EQ(derived->config.max_object_volume, 20.0f);
+}
+
+}  // namespace khronos
+
+namespace khronos {
+
+TEST(AccumulatedObjectExtractor, PreparationDoesNotRetainFrameHistory) {
+  auto extractor = makeExtractor();
+  const auto track = makeStaticTrack({GlobalIndex(0, 0, 0), GlobalIndex(1, 0, 0)});
+  auto frame = std::make_shared<FrameData>(InputData(nullptr));
+  const std::weak_ptr<FrameData> observed = frame;
+  extractor.update(frame, {track});
+  auto job = extractor.prepare();
+  frame.reset();
+  EXPECT_TRUE(observed.expired());
+  const auto object = job(track);
+  ASSERT_TRUE(object);
+  EXPECT_EQ(object->mesh.numVertices(), 2u);
 }
 
 }  // namespace khronos

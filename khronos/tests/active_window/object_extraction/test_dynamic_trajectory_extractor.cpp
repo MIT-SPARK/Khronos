@@ -91,9 +91,9 @@ TEST(DynamicTrajectoryExtractor, WorkerFinalizesWithoutStaticExtractorOrImageHis
       std::make_unique<DynamicTrajectoryExtractor>(DynamicTrajectoryExtractor::Config{}));
   Tracks tracks{makeTrack()};
   tracks.front().observations = {{1, -1, 300, "a"}, {2, -1, 300, "a"}};
-  pool.update(makeFrame(1, "a", 0), tracks);
-  pool.update(makeFrame(2, "a", 1), tracks);
-  pool.submit(2, tracks.front(), FrameDataBuffer({}));
+  pool.update(std::make_shared<FrameData>(makeFrame(1, "a", 0)), tracks);
+  pool.update(std::make_shared<FrameData>(makeFrame(2, "a", 1)), tracks);
+  pool.submit(2, tracks.front());
   pool.join();
   hydra::LayerUpdate update(2);
   pool.fill(update);

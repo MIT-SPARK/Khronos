@@ -46,12 +46,12 @@
 #include <hydra/utils/verbosity_config.h>
 
 #include "khronos/active_window/integration/object_integrator.h"
-#include "khronos/active_window/object_extraction/object_extractor.h"
+#include "khronos/active_window/object_extraction/buffered_object_extractor.h"
 
 namespace khronos {
 
 //! An object extractor that performs mesh-based 3D reconstruction of objects to extract.
-class MeshObjectExtractor : public ObjectExtractor {
+class MeshObjectExtractor : public BufferedObjectExtractor {
  public:
   struct Config : hydra::VerbosityConfig {
     Config() : VerbosityConfig("mesh_objects") {}
@@ -99,6 +99,7 @@ class MeshObjectExtractor : public ObjectExtractor {
 
     hydra::SensorMap<ObjectIntegrator>::Config projective_integrator;
     hydra::MeshIntegrator::Config mesh_integrator;
+    FrameDataBuffer::Config frame_data_buffer;
   } const config;
 
   struct FrameIdPair {

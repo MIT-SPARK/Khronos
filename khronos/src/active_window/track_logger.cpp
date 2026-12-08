@@ -42,6 +42,7 @@
 #include <map>
 #include <numeric>
 #include <sstream>
+#include <tuple>
 #include <unordered_set>
 
 #include <config_utilities/config.h>
@@ -247,17 +248,27 @@ void TrackLogger::snapshot(const FrameData& frame, const Tracks& tracks) {
           continue;
         }
 
+        auto& track_evicted = evicted_[track.id];
+        const auto duplicate =
+            std::any_of(track_evicted.begin(), track_evicted.end(), [&](const auto& other) {
+              return other.stamp == stamp && other.sensor == sensor &&
+                     other.cluster_id == observation.semantic_cluster_id;
+            });
+        if (duplicate) {
+          continue;
+        }
+
         auto rendered = render(frame, *cluster);
         EvictedObservation evicted;
         evicted.stamp = stamp;
         evicted.sensor = sensor;
+        evicted.cluster_id = observation.semantic_cluster_id;
         evicted.score = score(*cluster);
         evicted.metadata = std::move(rendered.metadata);
         if (config.save_mask_rle && rendered.bbox) {
           evicted.mask_rle = encodeMaskRle(rendered.mask);
         }
 
-        auto& track_evicted = evicted_[track.id];
         // only encode images if the observation is among the best of the track so far
         size_t num_better = 0;
         for (const auto& other : track_evicted) {
@@ -336,9 +347,10 @@ void TrackLogger::log(const Track& track,
   }
 
   try {
-    std::map<std::pair<TimeStamp, std::string>, size_t> evicted_index;
+    std::map<std::tuple<TimeStamp, std::string, int>, size_t> evicted_index;
     for (size_t i = 0; i < evicted.size(); ++i) {
-      evicted_index.emplace(std::make_pair(evicted[i].stamp, evicted[i].sensor), i);
+      evicted_index.emplace(
+          std::make_tuple(evicted[i].stamp, evicted[i].sensor, evicted[i].cluster_id), i);
     }
 
     Request request{track, {}, extracted};
@@ -353,7 +365,8 @@ void TrackLogger::log(const Track& track,
         continue;
       }
 
-      const auto it = evicted_index.find({observation.stamp, observation.sensor});
+      const auto it = evicted_index.find(
+          {observation.stamp, observation.sensor, observation.semantic_cluster_id});
       if (it != evicted_index.end()) {
         request.sources.push_back(
             {nullptr, observation.semantic_cluster_id, std::move(evicted[it->second])});

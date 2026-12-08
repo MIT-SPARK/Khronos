@@ -172,6 +172,7 @@ void declare_config(MeshObjectExtractor::Config& config) {
   field(config.visualize_classification, "visualize_classification");
   field(config.projective_integrator, "projective_integrator");
   field(config.mesh_integrator, "mesh_integrator");
+  field(config.frame_data_buffer, "frame_data_buffer");
   enum_field(config.bbox_type, "bbox_type", std::vector<std::string>{"aabb", "raabb"});
 
   checkInRange(
@@ -189,7 +190,9 @@ void declare_config(MeshObjectExtractor::Config& config) {
 }
 
 MeshObjectExtractor::MeshObjectExtractor(const Config& config)
-    : config(config::checkValid(config)), mesh_integrator_(config.mesh_integrator) {}
+    : BufferedObjectExtractor(config.frame_data_buffer),
+      config(config::checkValid(config)),
+      mesh_integrator_(config.mesh_integrator) {}
 
 KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& track,
                                                                 const FrameDataBuffer& frame_data) {

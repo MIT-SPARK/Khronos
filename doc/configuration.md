@@ -48,10 +48,13 @@ active_window:
     object_reconstruction_resolution: 0.02
     min_object_reconstruction_observations: 3
     only_extract_reconstructed_objects: true
+    frame_data_buffer: {max_buffer_size: 2000, store_every_n_frames: 1}
 ```
 
 This is the original Khronos object shape extraction method.
 Positive values for the resolution will selected a fixed voxel size in meters, negative values will adaptive select a voxel size based on the estimated object extents.
+The `MeshObjectExtractor` requires a buffer of frames to build object shapes.
+You should configure the frame buffer size to hold the longest observation track that you expect to use for reconstruction (e.g., the configuration example above stores enough frames for a 200 second long track if the input rate to Khronos is 10hz).
 
 #### Dynamic Object Trajectories
 

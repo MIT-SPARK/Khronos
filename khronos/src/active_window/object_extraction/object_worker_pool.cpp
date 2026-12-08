@@ -57,10 +57,8 @@ void declare_config(ObjectWorkerPool::Config& config) {
   field(config.poll_time_us, "poll_time_us");
 }
 
-ObjectWorkerPool::Request::Request(TimeStamp stamp,
-                                   const Track& track,
-                                   const FrameDataBuffer& frame_data)
-    : stamp(stamp), track(track), frame_data(frame_data) {}
+ObjectWorkerPool::Request::Request(TimeStamp stamp, Track track, ObjectExtractor::Task task)
+    : stamp(stamp), track(std::move(track)), task(std::move(task)) {}
 
 ObjectWorkerPool::ObjectWorkerPool(const Config& config,
                                    std::unique_ptr<ObjectExtractor>&& extractor,
@@ -109,19 +107,20 @@ bool ObjectWorkerPool::extractionEnabled(bool is_dynamic) const {
   }
 }
 
-void ObjectWorkerPool::submit(TimeStamp stamp,
-                              const Track& track,
-                              const FrameDataBuffer& frame_data) {
+void ObjectWorkerPool::submit(TimeStamp stamp, Track track) {
   using hydra::NodeUpdate;
 
-  TrackLogger::EvictedObservations evicted;
-  if (logger_) {
-    evicted = logger_->takeEvicted(track);
+  auto evicted = logger_ ? logger_->takeEvicted(track) : TrackLogger::EvictedObservations{};
+  ObjectExtractor::Task task;
+  if (track.is_dynamic && dynamic_extractor_) {
+    task = [this](const Track& track) { return dynamic_extractor_->extract(track, true); };
+  } else if (!track.is_dynamic && extractor_) {
+    task = extractor_->prepare();
   }
 
-  if (!extractionEnabled(track.is_dynamic)) {
+  if (!task) {
     if (logger_) {
-      logger_->log(track, frame_data, false, std::move(evicted));  // no extractor, so no object
+      logger_->log(track, FrameDataBuffer({}), false, std::move(evicted));
     }
 
     std::lock_guard<std::mutex> lock(output_mutex_);
@@ -130,23 +129,22 @@ void ObjectWorkerPool::submit(TimeStamp stamp,
     return;
   }
 
-  auto request = std::make_shared<Request>(stamp, track, frame_data);
+  auto request = std::make_shared<Request>(stamp, std::move(track), std::move(task));
   request->evicted = std::move(evicted);
-  work_queue_.push(request);
+  work_queue_.push(std::move(request));
 }
 
-KhronosObjectAttributes::Ptr ObjectWorkerPool::runBlocking(const Track& track,
-                                                           const FrameDataBuffer& data) const {
-  if (track.is_dynamic) {
-    return extractDynamic(track, true);
+void ObjectWorkerPool::update(const FrameData::Ptr& data, Tracks& tracks) {
+  if (dynamic_extractor_) {
+    dynamic_extractor_->update(*data, tracks);
   }
 
-  return extractor_ ? extractor_->extractObject(track, data) : nullptr;
-}
+  if (extractor_) {
+    extractor_->update(data, tracks);
+  }
 
-void ObjectWorkerPool::update(const FrameData& data, Tracks& tracks) const {
-  if (dynamic_extractor_) {
-    dynamic_extractor_->update(data, tracks);
+  if (logger_) {
+    logger_->snapshot(*data, tracks);
   }
 }
 
@@ -181,12 +179,19 @@ void ObjectWorkerPool::runOnce(Request::Ptr req) const {
   using spark_dsg::NodeAttributes;
 
   const auto start = std::chrono::high_resolution_clock::now();
-  auto attrs = runBlocking(req->track, req->frame_data);
+  KhronosObjectAttributes::Ptr attrs;
+  try {
+    attrs = req->task(req->track);
+  } catch (const std::exception& error) {
+    MLOG_NAMED(ERROR, "Extraction failed for track {}: {}", req->track.id, error.what());
+  }
+
+  req->task = {};
   const auto stop = std::chrono::high_resolution_clock::now();
 
   ElapsedTimeRecorder::instance().record("active_window/extract_object", req->stamp, stop - start);
   if (logger_) {
-    logger_->log(req->track, req->frame_data, attrs != nullptr, std::move(req->evicted));
+    logger_->log(req->track, FrameDataBuffer({}), attrs != nullptr, std::move(req->evicted));
   }
 
   if (attrs) {

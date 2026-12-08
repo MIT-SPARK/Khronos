@@ -124,9 +124,7 @@ void declare_config(AccumulatedObjectExtractor::Config& config) {
 AccumulatedObjectExtractor::AccumulatedObjectExtractor(const Config& config)
     : config(config::checkValid(config)) {}
 
-KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(
-    const Track& track,
-    const FrameDataBuffer& /* frame_data */) {
+KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(const Track& track) {
   if (track.is_dynamic) {
     return nullptr;
   }

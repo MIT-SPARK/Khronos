@@ -37,7 +37,9 @@
 
 #pragma once
 
-#include "khronos/active_window/data/frame_data_buffer.h"
+#include <functional>
+
+#include "khronos/active_window/data/frame_data.h"
 #include "khronos/active_window/data/track.h"
 
 namespace khronos {
@@ -48,11 +50,16 @@ class ObjectExtractor {
   ObjectExtractor() = default;
   virtual ~ObjectExtractor() = default;
 
-  virtual KhronosObjectAttributes::Ptr extractObject(const Track& /* track */,
-                                                     const FrameDataBuffer& /* frame_data */) {
-    // If not speicified, extract no objects.
-    return nullptr;
+  using Task = std::function<KhronosObjectAttributes::Ptr(const Track&)>;
+
+  virtual void update(const FrameData::Ptr& /* data */, const Tracks& /* tracks */) {}
+
+  //! Prepare immutable inputs on the ingestion thread before queuing extraction.
+  virtual Task prepare() {
+    return [this](const Track& track) { return extractObject(track); };
   }
+
+  virtual KhronosObjectAttributes::Ptr extractObject(const Track& /* track */) { return nullptr; }
 };
 
 }  // namespace khronos

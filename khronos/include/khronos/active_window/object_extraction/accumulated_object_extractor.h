@@ -71,8 +71,7 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
 
   virtual ~AccumulatedObjectExtractor() = default;
 
-  KhronosObjectAttributes::Ptr extractObject(const Track& track,
-                                             const FrameDataBuffer& frame_data) override;
+  KhronosObjectAttributes::Ptr extractObject(const Track& track) override;
 
  private:
   inline static const auto registration_ =

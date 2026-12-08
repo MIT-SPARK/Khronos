@@ -66,8 +66,8 @@ namespace khronos {
  * <log_path>/sensors.yaml with the record (hydra::input::writeSensor) of every sensor the tracks
  * reference. Files are written by a background thread.
  *
- * Frames can leave the frame buffer while a track still references them (max_buffer_size). The
- * owner calls snapshot() with each frame the buffer drops; the logger then keeps what it needs of
+ * The owner calls snapshot() during ingestion, independently of extractor frame history.
+ * The logger keeps what it needs of
  * the live tracks' observations in that frame (metadata, plus the encoded images while the
  * observation ranks within its track's best max_images_per_object), so the logged track is the
  * same as with an unbounded buffer.
@@ -109,6 +109,7 @@ class TrackLogger {
   struct EvictedObservation {
     TimeStamp stamp = 0;
     std::string sensor;
+    int cluster_id = -1;
     double score = 0.0;
     //! Timestamp, pose, sensor, image size and 2D bounding box for track.json
     nlohmann::ordered_json metadata;
@@ -123,9 +124,9 @@ class TrackLogger {
   bool enabled() const { return static_cast<bool>(thread_); }
 
   /**
-   * @brief Record the observations the given tracks have in a frame that is dropped from the
-   * frame buffer. Snapshots of tracks absorbed by one of the tracks move to it; snapshots of
-   * tracks that are no longer in `tracks` (and were not taken) are dropped. No-op if disabled.
+   * @brief Record the observations the given tracks have in the current frame. Snapshots of tracks
+   * absorbed by one of the tracks move to it; snapshots of tracks that are no longer in `tracks`
+   * (and were not taken) are dropped. No-op if disabled.
    */
   void snapshot(const FrameData& frame, const Tracks& tracks);
 

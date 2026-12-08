@@ -6,7 +6,7 @@
 #include <hydra/input/camera.h>
 #include <hydra/utils/verbosity_config.h>
 #include <ianvs/node_handle.h>
-#include <khronos/active_window/object_extraction/object_extractor.h>
+#include <khronos/active_window/object_extraction/buffered_object_extractor.h>
 #include <khronos_msgs/srv/extract_implicit_object.hpp>
 #include <spark_dsg/node_attributes.h>
 
@@ -14,7 +14,7 @@ namespace khronos {
 
 using spark_dsg::KhronosObjectAttributes;
 
-class ExternalObjectExtractor : public ObjectExtractor {
+class ExternalObjectExtractor : public BufferedObjectExtractor {
  public:
   using InferenceSrv = khronos_msgs::srv::ExtractImplicitObject;
   using Frames = std::vector<const FrameData*>;
@@ -44,6 +44,7 @@ class ExternalObjectExtractor : public ObjectExtractor {
     bool filter_prefer_near = true;
     //! Min fraction of largest cluster size to qualify as a candidate
     float filter_quality_ratio = 0.3f;
+    FrameDataBuffer::Config frame_data_buffer;
   } const config;
 
   explicit ExternalObjectExtractor(Config& config);

@@ -41,9 +41,6 @@ active_window:
   verbosity: 2
   min_output_separation: 0.0 # s
 
-  frame_data_buffer:
-    max_buffer_size: 300
-    store_every_n_frames: 1
 
   # Map.
   volumetric_map:

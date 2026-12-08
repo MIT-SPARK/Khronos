@@ -146,3 +146,35 @@ TEST(MeshObjectExtractor, ReconstructsPlanarObservationsWithoutExtentTrimming) {
 }
 
 }  // namespace khronos
+
+namespace khronos {
+
+TEST(MeshObjectExtractor, PreparedJobPreservesHistoryAcrossEviction) {
+  auto frame = makePlane();
+  const std::weak_ptr<FrameData> early = frame;
+  Track track;
+  track.id = 9;
+  track.confidence = 1;
+  track.first_seen = 1;
+  track.last_seen = 1;
+  track.observations.emplace_back(1, 300, -1, "camera");
+  MeshObjectExtractor::Config config;
+  config.frame_data_buffer.max_buffer_size = 1;
+  config.object_reconstruction_resolution = 0.05f;
+  config.min_object_volume = 0;
+  config.min_object_reconstruction_observations = 1;
+  config.only_extract_reconstructed_objects = true;
+  MeshObjectExtractor extractor(config);
+  extractor.update(frame, {track});
+  auto job = extractor.prepare();
+  extractor.update(makePlane(), {});
+  frame.reset();
+  EXPECT_FALSE(early.expired());
+  const auto object = job(track);
+  ASSERT_TRUE(object);
+  EXPECT_GT(object->mesh.numVertices(), 0u);
+  job = {};
+  EXPECT_TRUE(early.expired());
+}
+
+}  // namespace khronos

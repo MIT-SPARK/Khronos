@@ -42,7 +42,7 @@ namespace khronos {
 namespace {
 
 struct SlowExtractor : ObjectExtractor {
-  KhronosObjectAttributes::Ptr extractObject(const Track& track, const FrameDataBuffer&) override {
+  KhronosObjectAttributes::Ptr extractObject(const Track& track) override {
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     if (track.id % 2) {
       return nullptr;  // failed extraction -> delete update
@@ -59,13 +59,12 @@ TEST(ObjectWorkerPool, JoinWaitsForQueuedRequests) {
   ObjectWorkerPool::Config config;
   config.num_workers = 2;
   ObjectWorkerPool pool(config, std::make_unique<SlowExtractor>());
-  const FrameDataBuffer frames(FrameDataBuffer::Config{});
 
   constexpr int num_tracks = 7;
   for (int i = 0; i < num_tracks; ++i) {
     Track track;
     track.id = i;
-    pool.submit(0, track, frames);
+    pool.submit(0, track);
   }
 
   pool.join();

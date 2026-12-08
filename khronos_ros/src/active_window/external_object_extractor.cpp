@@ -184,10 +184,12 @@ void declare_config(ExternalObjectExtractor::Config& config) {
   field(config.filter_cluster_tolerance, "filter_cluster_tolerance");
   field(config.filter_prefer_near, "filter_prefer_near");
   field(config.filter_quality_ratio, "filter_quality_ratio");
+  field(config.frame_data_buffer, "frame_data_buffer");
 }
 
 ExternalObjectExtractor::ExternalObjectExtractor(Config& config)
-    : config(config::checkValid(config)),
+    : BufferedObjectExtractor(config.frame_data_buffer),
+      config(config::checkValid(config)),
       nh_(ianvs::NodeHandle::this_node("~")),
       client_(nh_.create_client<InferenceSrv>("detect_object")) {}
 
