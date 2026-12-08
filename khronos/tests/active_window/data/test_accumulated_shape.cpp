@@ -48,8 +48,38 @@ TEST(AccumulatedShape, SampleCapAndMergingAreOrderIndependentAndIdempotent) {
   const auto b = second.cloud(second.confirmed()).points;
   ASSERT_EQ(a.size(), 4u);
   ASSERT_EQ(b.size(), a.size());
+  const Points expected{
+      Point(0.05f, 0, 0), Point(0.09f, 0, 0), Point(0.06f, 0, 0), Point(0.14f, 0, 0)};
   for (size_t i = 0; i < a.size(); ++i) {
     EXPECT_TRUE(a[i].isApprox(b[i]));
+    EXPECT_TRUE(a[i].isApprox(expected[i]));
+  }
+}
+
+TEST(AccumulatedShape, DenseBatchesPreservePixelSupportAcrossReplaysAndOlderFrames) {
+  AccumulatedShape::Config config;
+  config.representation = AccumulatedShape::Representation::kSamples;
+  config.min_observations = 2;
+  config.max_points_per_voxel = 4;
+  config.voxel_size = 1;
+  AccumulatedShape shape(config);
+  std::vector<std::pair<size_t, Point>> points;
+  for (size_t i = 1; i <= 32; ++i) {
+    points.emplace_back(points.size(), Point(0.01f * i, 0.1f, 0.1f));
+    points.emplace_back(points.size(), Point(-0.01f * i, 0.1f, 0.1f));
+  }
+
+  shape.add({20, "camera"}, points);
+  shape.add({20, "camera"}, points);
+  EXPECT_TRUE(shape.confirmed().empty());
+  shape.add({5, "camera"}, points);
+  const auto voxels = shape.confirmed();
+  ASSERT_EQ(voxels.size(), 2u);
+  EXPECT_EQ(shape.pixelSupport(voxels), 128u);
+  const auto cloud = shape.cloud(voxels);
+  ASSERT_EQ(cloud.points.size(), 8u);
+  for (const auto weight : cloud.weights) {
+    EXPECT_DOUBLE_EQ(weight, 16);
   }
 }
 
@@ -139,6 +169,24 @@ TEST(AccumulatedShape, VisibilityFilteringCanRecoverWithoutDiscardingEarlyGeomet
   const auto output = shape.cloud(shape.confirmed()).points;
   ASSERT_EQ(output.size(), 1u);
   EXPECT_TRUE(output.front().isApprox(Point::Constant(0.025f)));
+}
+
+TEST(AccumulatedShape, VisibilityPreservesOutOfOrderEvidenceAndIgnoresReplay) {
+  AccumulatedShape::Config config;
+  config.min_observations = 1;
+  config.projective_consistency = true;
+  config.min_consistency_confidence = 0.75f;
+  AccumulatedShape shape(config);
+  shape.add({20, "camera"}, {{0, Point(0.01f, 0.01f, 0.01f)}});
+  shape.updateVisibility({30, "camera"}, [](const Point&) { return std::optional<bool>(false); });
+  shape.updateVisibility({10, "camera"}, [](const Point&) { return std::optional<bool>(true); });
+  EXPECT_TRUE(shape.confirmed().empty());
+  shape.updateVisibility({25, "camera"}, [](const Point&) { return std::optional<bool>(true); });
+  EXPECT_EQ(shape.confirmed().size(), 1u);
+  shape.updateVisibility({10, "camera"}, [](const Point&) { return std::optional<bool>(false); });
+  EXPECT_EQ(shape.confirmed().size(), 1u);
+  shape.updateVisibility({22, "camera"}, [](const Point&) { return std::optional<bool>(false); });
+  EXPECT_TRUE(shape.confirmed().empty());
 }
 
 }  // namespace khronos

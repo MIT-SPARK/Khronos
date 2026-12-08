@@ -229,6 +229,34 @@ TEST(AccumulatedObjectExtractor, WorkerRetainsEarlyGeometryWithoutImageHistory) 
   EXPECT_NEAR(upper, 1.0f, 1.0e-6f);
 }
 
+TEST(AccumulatedObjectExtractor, SharedClusterPixelsAreDeduplicatedIndependentlyForEachTrack) {
+  AccumulatedObjectExtractor::Config config;
+  config.min_object_volume = 0;
+  config.fit_point_bounds = true;
+  config.geometry.representation = AccumulatedShape::Representation::kSamples;
+  config.geometry.min_observations = 1;
+  AccumulatedObjectExtractor extractor(config);
+  auto frame = makeDepthFrame(1, 1);
+  auto cluster = frame->semantic_clusters.front();
+  cluster.id = 301;
+  cluster.pixels.emplace_back(-1, 0);
+  frame->semantic_clusters.push_back(std::move(cluster));
+  Tracks tracks(2);
+  for (auto& track : tracks) {
+    track.confidence = 1;
+    track.observations.emplace_back(1, 301, -1, "camera");
+  }
+
+  tracks.front().observations.emplace_back(1, 300, -1, "camera");
+  extractor.update(frame, tracks);
+  for (const auto& track : tracks) {
+    const auto object = extractor.extractObject(track);
+    ASSERT_TRUE(object);
+    EXPECT_EQ(object->mesh.numVertices(), 2u);
+    EXPECT_EQ(track.shape->pixelSupport(track.shape->confirmed()), 2u);
+  }
+}
+
 TEST(AccumulatedObjectExtractor, TrimmedPointBoundsExcludeConfirmedOutliers) {
   Track track{};
   track.confidence = 1;

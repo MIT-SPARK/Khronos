@@ -206,6 +206,7 @@ AccumulatedObjectExtractor::AccumulatedObjectExtractor(const Config& config)
 
 void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, const Tracks& tracks) {
   const AccumulatedShape::Frame frame{data->input.timestamp_ns, data->input.getSensor().name};
+  std::vector<bool> visited;
   for (auto& track : tracks) {
     if (track.is_dynamic) {
       continue;
@@ -223,7 +224,11 @@ void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, const Tracks
       continue;
     }
 
-    std::set<size_t> pixels;
+    if (visited.empty()) {
+      visited.resize(static_cast<size_t>(data->input.vertex_map.rows) * data->input.vertex_map.cols,
+                     false);
+    }
+
     std::vector<std::pair<size_t, Point>> points;
     for (const auto& cluster : data->semantic_clusters) {
       if (!ids.count(cluster.id)) {
@@ -237,13 +242,18 @@ void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, const Tracks
         }
 
         const auto index = static_cast<size_t>(pixel.v) * data->input.vertex_map.cols + pixel.u;
-        if (!pixels.insert(index).second) {
+        if (visited[index]) {
           continue;
         }
 
+        visited[index] = true;
         const auto& vertex = data->input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
         points.emplace_back(index, Point(vertex[0], vertex[1], vertex[2]));
       }
+    }
+
+    for (const auto& [pixel, point] : points) {
+      visited[pixel] = false;
     }
 
     measurement_timer.stop();
