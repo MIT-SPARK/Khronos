@@ -75,6 +75,8 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
     bool only_largest_component = false;
     //! Maximum separation between connected voxel centers in meters.
     float component_radius_m = 0.2f;
+    //! Minimum pixel support relative to the strongest component; zero disables.
+    float min_component_support_fraction = 0.0f;
   } const config;
 
   explicit AccumulatedObjectExtractor(const Config& config);

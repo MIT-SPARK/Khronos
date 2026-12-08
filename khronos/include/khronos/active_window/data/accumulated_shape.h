@@ -57,6 +57,8 @@ class AccumulatedShape {
   };
   PointCloud cloud(const GlobalIndexSet& selected) const;
   GlobalIndexSet confirmed() const;
+  //! Observed pixel support, with overlapping frame histories counted once.
+  size_t pixelSupport(const GlobalIndexSet& selected) const;
   size_t evidenceRecords() const;
 
   const Config& config() const { return config_; }

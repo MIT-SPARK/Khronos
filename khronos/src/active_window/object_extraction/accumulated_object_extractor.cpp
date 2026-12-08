@@ -49,8 +49,12 @@
 namespace khronos {
 namespace {
 
-GlobalIndexSet largestComponent(const GlobalIndexSet& voxels, float voxel_size, float radius_m) {
-  const auto radius = radius_m / voxel_size;
+GlobalIndexSet filterComponents(const GlobalIndexSet& voxels,
+                                const AccumulatedShape& shape,
+                                float radius_m,
+                                bool only_largest,
+                                float min_support_fraction) {
+  const auto radius = radius_m / shape.config().voxel_size;
   const auto limit = static_cast<int>(std::ceil(radius));
   std::vector<GlobalIndex> offsets;
   for (int x = -limit; x <= limit; ++x) {
@@ -67,6 +71,8 @@ GlobalIndexSet largestComponent(const GlobalIndexSet& voxels, float voxel_size, 
 
   auto remaining = voxels;
   GlobalIndexSet largest;
+  std::vector<std::pair<GlobalIndexSet, size_t>> components;
+  size_t max_support = 0;
   while (!remaining.empty()) {
     const auto seed = *remaining.begin();
     remaining.erase(seed);
@@ -86,12 +92,32 @@ GlobalIndexSet largestComponent(const GlobalIndexSet& voxels, float voxel_size, 
       }
     }
 
-    if (component.size() > largest.size()) {
-      largest = std::move(component);
+    if (only_largest) {
+      if (component.size() > largest.size()) {
+        largest = std::move(component);
+      }
+
+      continue;
+    }
+
+    const auto support = shape.pixelSupport(component);
+    max_support = std::max(max_support, support);
+    components.emplace_back(std::move(component), support);
+  }
+
+  if (only_largest) {
+    return largest;
+  }
+
+  GlobalIndexSet selected;
+  const auto min_support = static_cast<double>(min_support_fraction) * max_support;
+  for (const auto& [component, support] : components) {
+    if (support >= min_support) {
+      selected.insert(component.begin(), component.end());
     }
   }
 
-  return largest;
+  return selected;
 }
 
 BoundingBox voxelBounds(const GlobalIndexSet& voxels, float voxel_size) {
@@ -163,6 +189,7 @@ void declare_config(AccumulatedObjectExtractor::Config& config) {
   check(config.depth_tolerance_m, GT, 0.0f, "depth_tolerance_m");
   field(config.only_largest_component, "only_largest_component");
   field(config.component_radius_m, "component_radius_m", "m");
+  field(config.min_component_support_fraction, "min_component_support_fraction");
 
   checkInRange(
       config.min_object_allocation_confidence, 0.0f, 1.0f, "min_object_allocation_confidence");
@@ -171,6 +198,7 @@ void declare_config(AccumulatedObjectExtractor::Config& config) {
   check(config.extent_trim_fraction, GE, 0.0f, "extent_trim_fraction");
   check(config.extent_trim_fraction, LT, 0.5f, "extent_trim_fraction");
   check(config.component_radius_m, GT, 0.0f, "component_radius_m");
+  checkInRange(config.min_component_support_fraction, 0.0f, 1.0f, "min_component_support_fraction");
 }
 
 AccumulatedObjectExtractor::AccumulatedObjectExtractor(const Config& config)
@@ -288,8 +316,12 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(const Tra
   }
 
   auto voxels = track.shape->confirmed();
-  if (config.only_largest_component) {
-    voxels = largestComponent(voxels, track.shape->config().voxel_size, config.component_radius_m);
+  if (config.only_largest_component || config.min_component_support_fraction > 0) {
+    voxels = filterComponents(voxels,
+                              *track.shape,
+                              config.component_radius_m,
+                              config.only_largest_component,
+                              config.min_component_support_fraction);
   }
 
   auto cloud = track.shape->cloud(voxels);

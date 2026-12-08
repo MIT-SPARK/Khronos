@@ -251,6 +251,17 @@ AccumulatedShape::PointCloud AccumulatedShape::cloud(const GlobalIndexSet& selec
   return result;
 }
 
+size_t AccumulatedShape::pixelSupport(const GlobalIndexSet& selected) const {
+  size_t result = 0;
+  for (const auto& index : selected) {
+    for (const auto& [frame, support] : voxels_.at(index).observations) {
+      result += support;
+    }
+  }
+
+  return result;
+}
+
 size_t AccumulatedShape::evidenceRecords() const {
   size_t result = 0;
   for (const auto& [index, voxel] : voxels_) {

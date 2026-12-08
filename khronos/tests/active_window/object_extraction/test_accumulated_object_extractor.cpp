@@ -408,4 +408,43 @@ TEST(AccumulatedObjectExtractor, ExtentPaddingPreservesRareNearbySurfacePoints) 
   EXPECT_TRUE(boundary_present);
 }
 
+TEST(AccumulatedObjectExtractor, ComponentSupportPreservesSeparatedPartsAndRejectsSparseNoise) {
+  Track track{};
+  track.confidence = 1;
+  AccumulatedShape::Config geometry;
+  geometry.min_observations = 1;
+  geometry.representation = AccumulatedShape::Representation::kSamples;
+  geometry.max_points_per_voxel = 4;
+  track.shape.emplace(geometry);
+  std::vector<std::pair<size_t, Point>> points;
+  for (size_t i = 0; i < 100; ++i) {
+    points.emplace_back(points.size(), Point(0.01f, 0.01f, 0.01f));
+    points.emplace_back(points.size(), Point(0.06f, 0.01f, 0.01f));
+  }
+
+  for (size_t i = 0; i < 40; ++i) {
+    points.emplace_back(points.size(), Point(1.01f, 0.01f, 0.01f));
+  }
+
+  // The noise occupies more voxels than either real part, but has little support.
+  for (size_t i = 0; i < 12; ++i) {
+    points.emplace_back(points.size(), Point(3.01f + 0.05f * i, 0.01f, 0.01f));
+  }
+
+  track.shape->add({1, "camera"}, points);
+  AccumulatedObjectExtractor::Config config;
+  config.min_object_volume = 0;
+  config.fit_point_bounds = true;
+  config.component_radius_m = 0.05f;
+  config.min_component_support_fraction = 0.1f;
+  const auto object = AccumulatedObjectExtractor(config).extractObject(track);
+  ASSERT_TRUE(object);
+  ASSERT_GT(object->mesh.numVertices(), 0u);
+  EXPECT_NEAR(object->bounding_box.dimensions.x(), 1.0f, 1.0e-6f);
+  for (size_t i = 0; i < object->mesh.numVertices(); ++i) {
+    const auto world = object->mesh.pos(i) + object->bounding_box.world_P_center;
+    EXPECT_LT(world.x(), 1.02f);
+  }
+}
+
 }  // namespace khronos
