@@ -39,19 +39,22 @@ TEST(ExternalTracker, TrackingAndAccumulationCorrect) {
   ExternalTracker::Config config;
   config.accumulate_voxels = true;
   config.min_num_observations = 1;
+  config.min_voxel_hits = 2;
   ExternalTracker tracker(config);
 
   FrameData data(input);
   MeasurementCluster first;
   first.id = 7;
   first.pixels.emplace_back(0, 0);
+  first.pixels.emplace_back(1, 0);
   first.semantics = SemanticClusterInfo(3);
   MeasurementCluster second = first;
   second.id = 9;
   second.pixels = {Pixel(1, 0)};
   data.semantic_clusters = {first, second};
   tracker.processInput(data, tracks);
-
+  ASSERT_EQ(tracks.size(), 2u);
+  EXPECT_TRUE(tracks.front().confirmedVoxels().empty());
   input.timestamp_ns = 100000000;
   input.vertex_map.at<InputData::VertexType>(0, 0) = {0.35f, 0.15f, 1.05f};
   FrameData next(input);
@@ -61,6 +64,9 @@ TEST(ExternalTracker, TrackingAndAccumulationCorrect) {
   ASSERT_EQ(tracks.size(), 2u);
   EXPECT_EQ(tracks[0].id, 7);
   EXPECT_EQ(tracks[1].id, 9);
+  EXPECT_EQ(tracks[0].confirmedVoxels().size(), 1u);
+  EXPECT_EQ(tracks[1].confirmedVoxels().size(), 1u);
+
 }
 
 }  // namespace khronos

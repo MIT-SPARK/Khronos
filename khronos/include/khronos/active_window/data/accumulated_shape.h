@@ -46,7 +46,6 @@ class AccumulatedShape {
     std::vector<Sample> samples;
     std::vector<std::map<Frame, Mean>> subcells;
   };
-  using Voxels = spatial_hash::IndexHashMap<Voxel>;
 
   explicit AccumulatedShape(const Config& config);
   void add(const Frame& frame, const std::vector<std::pair<size_t, Point>>& points);
@@ -68,11 +67,13 @@ class AccumulatedShape {
 
  private:
   size_t frameId(const Frame& frame);
+  size_t voxelIndex(const GlobalIndex& index);
 
   Config config_;
   //! Share frame and sensor keys across voxel histories.
   std::map<Frame, size_t> frames_;
-  Voxels voxels_;
+  spatial_hash::IndexHashMap<size_t> voxel_indices_;
+  std::vector<std::pair<GlobalIndex, Voxel>> voxels_;
 };
 
 void declare_config(AccumulatedShape::Config& config);

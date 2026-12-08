@@ -37,6 +37,8 @@
 
 #include "khronos/active_window/tracking/external_tracker.h"
 
+#include <optional>
+
 #include <config_utilities/config.h>
 #include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
@@ -151,8 +153,15 @@ void ExternalTracker::updateTrack(const FrameData& data,
   if (config.accumulate_voxels) {
     const spatial_hash::Grid<GlobalIndex> grid(config.voxel_size);
     GlobalIndexSet voxels;
+    std::optional<GlobalIndex> previous;
     for (const auto& point : track.last_points) {
-      voxels.insert(grid.toIndex(point));
+      const auto index = grid.toIndex(point);
+      if (previous && index == *previous) {
+        continue;
+      }
+
+      voxels.insert(index);
+      previous = index;
     }
 
     track.accumulateVoxels(voxels, config.voxel_size, processing_stamp_, config.min_voxel_hits);

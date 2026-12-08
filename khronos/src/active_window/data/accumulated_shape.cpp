@@ -143,15 +143,31 @@ size_t AccumulatedShape::frameId(const Frame& frame) {
   return frames_.try_emplace(frame, frames_.size()).first->second;
 }
 
+size_t AccumulatedShape::voxelIndex(const GlobalIndex& index) {
+  const auto [location, created] = voxel_indices_.try_emplace(index, voxels_.size());
+  if (created) {
+    try {
+      voxels_.emplace_back(index, Voxel{});
+    } catch (...) {
+      voxel_indices_.erase(location);
+      throw;
+    }
+  }
+
+  return location->second;
+}
+
 void AccumulatedShape::add(const Frame& frame,
                            const std::vector<std::pair<size_t, Point>>& points) {
   struct VoxelUpdate {
-    Voxel* voxel = nullptr;
+    std::optional<size_t> voxel;
     size_t pixels = 0;
   };
 
   const spatial_hash::Grid<GlobalIndex> grid(config_.voxel_size);
   spatial_hash::IndexHashMap<VoxelUpdate> touched;
+  std::optional<GlobalIndex> previous;
+  VoxelUpdate* update = nullptr;
   const auto seed = boost::hash_value(frame);
   const auto frame_id = frameId(frame);
   for (const auto& [pixel, point] : points) {
@@ -160,30 +176,35 @@ void AccumulatedShape::add(const Frame& frame,
     }
 
     const auto index = grid.toIndex(point);
-    const auto [entry, inserted] = touched.try_emplace(index);
-    if (inserted) {
-      auto& voxel = voxels_[index];
-      if (!voxel.observations.empty() && frame_id <= voxel.observations.back().first) {
-        const auto position = std::lower_bound(
-            voxel.observations.begin(),
-            voxel.observations.end(),
-            frame_id,
-            [](const auto& observation, size_t key) { return observation.first < key; });
-        if (position != voxel.observations.end() && position->first == frame_id) {
-          continue;
+    if (!previous || index != *previous) {
+      const auto [entry, inserted] = touched.try_emplace(index);
+      previous = index;
+      // Entries in touched remain stable across insertion and rehashing.
+      update = &entry->second;
+      if (inserted) {
+        const auto location = voxelIndex(index);
+        const auto& voxel = voxels_[location].second;
+        if (!voxel.observations.empty() && frame_id <= voxel.observations.back().first) {
+          const auto position = std::lower_bound(
+              voxel.observations.begin(),
+              voxel.observations.end(),
+              frame_id,
+              [](const auto& observation, size_t key) { return observation.first < key; });
+          if (position != voxel.observations.end() && position->first == frame_id) {
+            continue;
+          }
         }
-      }
 
-      // Node addresses in voxels_ remain stable across insertion and rehashing.
-      entry->second.voxel = &voxel;
+        update->voxel = location;
+      }
     }
 
-    if (!entry->second.voxel) {
+    if (!update->voxel) {
       continue;
     }
 
-    ++entry->second.pixels;
-    auto& voxel = *entry->second.voxel;
+    ++update->pixels;
+    auto& voxel = voxels_[*update->voxel].second;
     if (config_.representation == Representation::kSamples) {
       auto priority = seed;
       boost::hash_combine(priority, pixel);
@@ -207,7 +228,7 @@ void AccumulatedShape::add(const Frame& frame,
       continue;
     }
 
-    auto& voxel = *update.voxel;
+    auto& voxel = voxels_[*update.voxel].second;
     recordObservation(voxel, frame_id, update.pixels);
     if (config_.projective_consistency) {
       recordVisibility(voxel, frame_id, true);
@@ -236,7 +257,8 @@ void AccumulatedShape::merge(const AccumulatedShape& other) {
   }
 
   for (const auto& [index, source] : other.voxels_) {
-    auto& target = voxels_[index];
+    const auto location = voxelIndex(index);
+    auto& target = voxels_[location].second;
     for (const auto& [frame, count] : source.observations) {
       recordObservation(target, frames[frame], count);
     }
@@ -323,7 +345,7 @@ GlobalIndexSet AccumulatedShape::confirmed() const {
 AccumulatedShape::PointCloud AccumulatedShape::cloud(const GlobalIndexSet& selected) const {
   PointCloud result;
   for (const auto& index : selected) {
-    const auto& voxel = voxels_.at(index);
+    const auto& voxel = voxels_[voxel_indices_.at(index)].second;
     const auto begin = result.points.size();
     if (config_.representation == Representation::kCenters) {
       result.points.push_back(spatial_hash::centerPointFromIndex(index, config_.voxel_size));
@@ -359,7 +381,7 @@ AccumulatedShape::PointCloud AccumulatedShape::cloud(const GlobalIndexSet& selec
 size_t AccumulatedShape::pixelSupport(const GlobalIndexSet& selected) const {
   size_t result = 0;
   for (const auto& index : selected) {
-    result += voxels_.at(index).pixel_support;
+    result += voxels_[voxel_indices_.at(index)].second.pixel_support;
   }
 
   return result;
