@@ -1,3 +1,5 @@
+#include <type_traits>
+
 #include <gtest/gtest.h>
 #include <hydra/input/camera.h>
 
@@ -5,6 +7,9 @@
 
 namespace khronos {
 namespace {
+
+// Growing the track container must move accumulated history rather than copy it.
+static_assert(std::is_nothrow_move_constructible_v<Track>);
 
 std::shared_ptr<hydra::Sensor> makeCamera() {
   hydra::Camera::Config camera;

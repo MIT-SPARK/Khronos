@@ -38,8 +38,11 @@ class AccumulatedShape {
     size_t count = 0;
   };
   struct Voxel {
-    std::map<Frame, size_t> observations;
-    std::map<Frame, bool> visibility;
+    //! Histories sorted by frame ID, local to the owning shape.
+    std::vector<std::pair<size_t, size_t>> observations;
+    std::vector<std::pair<size_t, bool>> visibility;
+    size_t pixel_support = 0;
+    size_t positive_visibility = 0;
     std::vector<Sample> samples;
     std::vector<std::map<Frame, Mean>> subcells;
   };
@@ -64,7 +67,11 @@ class AccumulatedShape {
   const Config& config() const { return config_; }
 
  private:
+  size_t frameId(const Frame& frame);
+
   Config config_;
+  //! Share frame and sensor keys across voxel histories.
+  std::map<Frame, size_t> frames_;
   Voxels voxels_;
 };
 

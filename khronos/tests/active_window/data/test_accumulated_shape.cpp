@@ -186,4 +186,31 @@ TEST(AccumulatedShape, VisibilityPreservesOutOfOrderEvidenceAndIgnoresReplay) {
   EXPECT_TRUE(shape.confirmed().empty());
 }
 
+TEST(AccumulatedShape, MergedHistoriesPreserveSensorIdentitySupportAndVisibility) {
+  AccumulatedShape::Config config;
+  config.voxel_size = 1;
+  config.min_observations = 3;
+  config.projective_consistency = true;
+  config.min_consistency_confidence = 0.8f;
+  AccumulatedShape first(config);
+  AccumulatedShape second(config);
+  const Point point(0.1f, 0.1f, 0.1f);
+  first.add({10, "a"}, {{0, point}});
+  first.add({20, "a"}, {{0, point}, {1, point}});
+  first.updateVisibility({30, "a"}, [](const Point&) { return std::optional<bool>(false); });
+  second.add({20, "a"}, {{0, point}, {1, point}, {2, point}});
+  second.add({10, "b"}, {{0, point}});
+  second.add({30, "a"}, {{0, Point(1.1f, 0.1f, 0.1f)}});
+  second.updateVisibility({30, "a"}, [](const Point&) { return std::optional<bool>(false); });
+
+  first.merge(second);
+  first.merge(second);
+  EXPECT_TRUE(first.confirmed().empty());
+  first.add({30, "a"}, {{0, point}});
+  const auto cloud = first.cloud(first.confirmed());
+  ASSERT_EQ(cloud.points.size(), 1u);
+  EXPECT_TRUE(cloud.points.front().isApprox(Point::Constant(0.5f)));
+  EXPECT_DOUBLE_EQ(cloud.weights.front(), 6);
+}
+
 }  // namespace khronos
