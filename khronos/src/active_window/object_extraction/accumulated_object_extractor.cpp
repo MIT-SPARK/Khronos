@@ -211,6 +211,7 @@ void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, const Tracks
       continue;
     }
 
+    Timer measurement_timer("active_window/object_measurements", frame.first);
     std::set<int> ids;
     for (const auto& obs : track.observations) {
       if (obs.stamp == frame.first && obs.sensor == frame.second && obs.semantic_cluster_id >= 0) {
@@ -245,12 +246,16 @@ void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, const Tracks
       }
     }
 
+    measurement_timer.stop();
     if (!track.shape) {
       track.shape.emplace(config.geometry);
     }
 
+    Timer accumulation_timer("active_window/accumulate_points", frame.first);
     track.shape->add(frame, points);
+    accumulation_timer.stop();
     if (config.geometry.projective_consistency) {
+      Timer visibility_timer("active_window/object_visibility", frame.first);
       updateVisibility(*data, ids, *track.shape);
     }
   }
