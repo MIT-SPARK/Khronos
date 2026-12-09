@@ -64,6 +64,10 @@ AccumulatedObjectExtractor::AccumulatedObjectExtractor(const Config& config)
 KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(
     const Track& track,
     const FrameDataBuffer& /* frame_data */) {
+  if (track.is_dynamic) {
+    return nullptr;
+  }
+
   if (track.confidence <= config.min_object_allocation_confidence) {
     MLOG(3,
          "Dropping track {}: low confidence ({} <= {}).",
@@ -73,7 +77,7 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(
     return nullptr;
   }
 
-  auto object = track.is_dynamic ? extractDynamicObject(track) : extractStaticObject(track);
+  auto object = extractStaticObject(track);
   if (!object) {
     return nullptr;
   }
@@ -129,16 +133,6 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractStaticObject(
   }
 
   MLOG(3, "Extracted track {} with volume {} and {} points.", track.id, volume, voxels.size());
-  return object;
-}
-
-KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractDynamicObject(
-    const Track& track) const {
-  auto object = std::make_unique<KhronosObjectAttributes>();
-  object->bounding_box = track.last_bounding_box;
-  object->trajectory_positions = {track.last_centroid};
-  object->trajectory_timestamps = {track.last_seen};
-  MLOG(3, "Extracted dynamic track {}.", track.id);
   return object;
 }
 

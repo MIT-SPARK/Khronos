@@ -87,6 +87,15 @@ struct TrackVoxel {
   TimeStamp last_seen = 0;
 };
 
+struct TrajectorySample {
+  TimeStamp stamp;
+  std::string sensor;
+  int cluster_id;
+  Point centroid;
+  Point dimensions;
+  Points points;
+};
+
 using TrackVoxels = spatial_hash::IndexHashMap<TrackVoxel>;
 
 /**
@@ -134,6 +143,9 @@ struct Track {
   //! Semantic information associated with the track
   std::optional<SemanticClusterInfo> semantics;
   size_t num_features = 0;
+
+  //! Dynamic measurements retained independently of RGB-D history.
+  std::vector<TrajectorySample> trajectory;
 
   // Whether this object is dynamic.
   bool is_dynamic = false;

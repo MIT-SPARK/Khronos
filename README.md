@@ -162,6 +162,23 @@ For example:
 ros2 launch khronos_ros uhumans2_khronos.launch.yaml use_gt_semantics:=false use_openset_semantics:=true
 ```
 
+## Dynamic object trajectories
+
+Configure dynamic trajectories independently of static shape extraction.
+Move `min_dynamic_displacement` from `object_extractor` into the new section:
+
+```yaml
+active_window:
+  dynamic_object_extractor: {type: DynamicTrajectoryExtractor, min_dynamic_displacement: 0.2}
+```
+
+The extractor accumulates centroids and dimensions from associated dynamic clusters on every input frame, without requiring retained RGB-D images.
+Active graph updates include the growing trajectory at the configured output rate.
+When a track retires, extraction applies its confidence and minimum-displacement thresholds and uses average dimensions centered on the first trajectory position.
+Semantic-only associations do not add trajectory samples.
+Set `dynamic_object_extractor: {type: ''}` to disable this path independently of static extraction.
+Per-observation points are retained only when visualization details are enabled.
+
 ## Visualize 4D map
 
 To visualize the spatio-temporal map of the scene after running Khronos, run the following in commandline:

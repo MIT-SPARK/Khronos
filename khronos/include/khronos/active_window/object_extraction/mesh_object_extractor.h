@@ -72,9 +72,6 @@ class MeshObjectExtractor : public ObjectExtractor {
     // Only extract objects if the reconstruction is not empty.
     bool only_extract_reconstructed_objects = false;
 
-    // Dynamic objects are only valid if trajectory is longer than specified length.
-    float min_dynamic_displacement = 0.2f;
-
     // Only add vertices with a confidence larger than this to the object
     // reconstruction.
     float min_object_reconstruction_confidence = 0.5f;
@@ -109,15 +106,6 @@ class MeshObjectExtractor : public ObjectExtractor {
 
   KhronosObjectAttributes::Ptr extractObject(const Track& track,
                                              const FrameDataBuffer& frame_data) override;
-
-  /**
-   * @brief Extract a dynamic object from the given track.
-   * @param track The track representing the object.
-   * @param frame_data The frame data buffer to extract the object from.
-   * @returns The extracted object attributes if valid, nullptr otherwise.
-   */
-  KhronosObjectAttributes::Ptr extractDynamicObject(const Track& track,
-                                                    const FrameDataBuffer& frame_data) const;
 
   /**
    * @brief Extract a static object from the given track.

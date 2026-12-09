@@ -71,7 +71,6 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
 
  private:
   KhronosObjectAttributes::Ptr extractStaticObject(const Track& track) const;
-  KhronosObjectAttributes::Ptr extractDynamicObject(const Track& track) const;
 
   inline static const auto registration_ =
       config::RegistrationWithConfig<ObjectExtractor,

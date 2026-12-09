@@ -45,6 +45,7 @@
 #include <hydra/common/run_settings.h>
 #include <hydra/utils/verbosity_config.h>
 
+#include "khronos/active_window/object_extraction/dynamic_trajectory_extractor.h"
 #include "khronos/active_window/object_extraction/object_extractor.h"
 #include "khronos/active_window/track_logger.h"
 
@@ -76,7 +77,8 @@ class ObjectWorkerPool {
 
   ObjectWorkerPool(const Config& config,
                    std::unique_ptr<ObjectExtractor>&& extractor,
-                   std::shared_ptr<TrackLogger> logger = nullptr);
+                   std::shared_ptr<TrackLogger> logger = nullptr,
+                   std::unique_ptr<DynamicObjectExtractor> dynamic_extractor = nullptr);
   ~ObjectWorkerPool();
 
   void stop();
@@ -87,6 +89,8 @@ class ObjectWorkerPool {
   KhronosObjectAttributes::Ptr runBlocking(const Track& track,
                                            const FrameDataBuffer& frame_data) const;
 
+  void update(const FrameData& data, Tracks& tracks) const;
+  KhronosObjectAttributes::Ptr extractDynamic(const Track& track, bool final) const;
   void fill(hydra::LayerUpdate& update);
 
  private:
@@ -98,6 +102,7 @@ class ObjectWorkerPool {
   mutable std::atomic<size_t> curr_workers_;
 
   std::unique_ptr<ObjectExtractor> extractor_;
+  std::unique_ptr<DynamicObjectExtractor> dynamic_extractor_;
   //! Optional logger for the tracks handed to extraction
   std::shared_ptr<TrackLogger> logger_;
   hydra::MessageQueue<Request::Ptr> work_queue_;

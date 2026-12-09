@@ -42,7 +42,6 @@
 #include <config_utilities/config.h>
 #include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
-#include <hydra/common/run_settings.h>
 #include <hydra/utils/logging.h>
 #include <spark_dsg/colormaps.h>
 
@@ -59,7 +58,6 @@ void declare_config(MeshObjectExtractor::Config& config) {
   field(config.min_object_volume, "min_object_volume");
   field(config.max_object_volume, "max_object_volume");
   field(config.only_extract_reconstructed_objects, "only_extract_reconstructed_objects");
-  field(config.min_dynamic_displacement, "min_dynamic_displacement");
   field(config.min_object_reconstruction_confidence, "min_object_reconstruction_confidence");
   field(config.min_object_reconstruction_observations, "min_object_reconstruction_observations");
   field(config.object_reconstruction_resolution, "object_reconstruction_resolution");
@@ -77,7 +75,6 @@ void declare_config(MeshObjectExtractor::Config& config) {
                "min_object_reconstruction_confidence");
   check(config.min_object_volume, GE, 0, "min_object_volume");
   check(config.max_object_volume, GE, config.min_object_volume, "max_object_volume");
-  check(config.min_dynamic_displacement, GE, 0, "min_dynamic_displacement");
   check(config.min_reconstruction_resolution, GE, 0.0f, "min_reconstruction_resolution");
 }
 
@@ -87,13 +84,12 @@ MeshObjectExtractor::MeshObjectExtractor(const Config& config)
 KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& track,
                                                                 const FrameDataBuffer& frame_data) {
   // Check the track is valid for extraction.
-  if (!trackIsValid(track)) {
+  if (track.is_dynamic || !trackIsValid(track)) {
     return nullptr;
   }
 
   // Extract reconstructions of the object.
-  auto object = track.is_dynamic ? extractDynamicObject(track, frame_data)
-                                 : extractStaticObject(track, frame_data);
+  auto object = extractStaticObject(track, frame_data);
   if (!object) {
     return nullptr;
   }
@@ -106,76 +102,6 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
   object->first_observed_ns = {track.first_seen};
   object->last_observed_ns = {track.last_seen};
   object->position = object->bounding_box.world_P_center.cast<double>();
-
-  return object;
-}
-
-KhronosObjectAttributes::Ptr MeshObjectExtractor::extractDynamicObject(
-    const Track& track,
-    const FrameDataBuffer& frame_data) const {
-  auto object = std::make_unique<KhronosObjectAttributes>();
-  const bool store_visualization_details =
-      hydra::RunSettings::instance().store_visualization_details;
-  Point bbox_extent = Point::Zero();  // Accumulated size to average.
-  float max_displacement = 0;
-  for (const Observation& observation : track.observations) {
-    if (observation.dynamic_cluster_id == -1) {
-      continue;
-    }
-
-    // Get the data for this observation.
-    const auto frame = frame_data.getData(observation.stamp, observation.sensor);
-    if (!frame) {
-      continue;
-    }
-    const auto it2 = std::find_if(frame->dynamic_clusters.begin(),
-                                  frame->dynamic_clusters.end(),
-                                  [&observation](const auto& cluster) {
-                                    return cluster.id == observation.dynamic_cluster_id;
-                                  });
-    if (it2 == frame->dynamic_clusters.end()) {
-      continue;
-    }
-    const auto& cluster = *it2;
-    const auto& vertex_map = frame->input.vertex_map;
-
-    // Compute the dynamic points, centroid, and mean bounding box.
-    Points points;
-    points.reserve(cluster.pixels.size());
-    for (const Pixel& pixel : cluster.pixels) {
-      if (pixel.u < 0 || pixel.u >= vertex_map.cols || pixel.v < 0 || pixel.v >= vertex_map.rows) {
-        continue;
-      }
-      const auto& vertex = vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
-      points.emplace_back(vertex[0], vertex[1], vertex[2]);
-    }
-    auto current_pos = utils::computeCentroid(points);
-    object->trajectory_positions.emplace_back(current_pos);
-    object->trajectory_timestamps.emplace_back(observation.stamp);
-    bbox_extent += BoundingBox(points).dimensions;
-    max_displacement =
-        std::max(max_displacement, (current_pos - object->trajectory_positions.front()).norm());
-
-    if (store_visualization_details) {
-      object->dynamic_object_points.emplace_back(std::move(points));
-    }
-  }
-
-  // Aggregate all results.
-  if (object->trajectory_positions.empty()) {
-    MLOG(3, "Dropping dynamic {}: no obesrvations.", getTrackName(track));
-    return nullptr;
-  }
-  if (max_displacement < config.min_dynamic_displacement) {
-    MLOG(3,
-         "Dropping dynamic {}: low displacement ({} < {}).",
-         getTrackName(track),
-         max_displacement,
-         config.min_dynamic_displacement);
-    return nullptr;
-  }
-  object->bounding_box = BoundingBox(bbox_extent / object->trajectory_positions.size(),
-                                     object->trajectory_positions.front());
 
   return object;
 }
