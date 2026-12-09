@@ -231,6 +231,7 @@ TEST(AccumulatedObjectExtractor, WorkerRetainsEarlyGeometryWithoutImageHistory) 
 
 TEST(AccumulatedObjectExtractor, SharedClusterPixelsAreDeduplicatedIndependentlyForEachTrack) {
   AccumulatedObjectExtractor::Config config;
+  config.num_threads = 2;
   config.min_object_volume = 0;
   config.fit_point_bounds = true;
   config.geometry.representation = AccumulatedShape::Representation::kSamples;
@@ -255,6 +256,29 @@ TEST(AccumulatedObjectExtractor, SharedClusterPixelsAreDeduplicatedIndependently
     EXPECT_EQ(object->mesh.numVertices(), 2u);
     EXPECT_EQ(track.shape->pixelSupport(track.shape->confirmed()), 2u);
   }
+}
+
+TEST(AccumulatedObjectExtractor, ReusedBuffersFollowCurrentAssociationsAfterTrackRemoval) {
+  AccumulatedObjectExtractor::Config config;
+  config.num_threads = 2;
+  config.geometry.min_observations = 1;
+  AccumulatedObjectExtractor extractor(config);
+  Tracks tracks(2);
+  for (auto& track : tracks) {
+    track.observations.emplace_back(1, 300, -1, "camera");
+  }
+
+  extractor.update(makeDepthFrame(1, 1), tracks);
+  ASSERT_EQ(tracks.front().shape->confirmed().size(), 2u);
+  tracks.front().observations.emplace_back(2, 300, -1, "camera");
+  extractor.update(makeDepthFrame(2, 1), tracks);
+  EXPECT_EQ(tracks.front().shape->pixelSupport(tracks.front().shape->confirmed()), 4u);
+  EXPECT_EQ(tracks.back().shape->pixelSupport(tracks.back().shape->confirmed()), 2u);
+
+  tracks.erase(tracks.begin());
+  tracks.front().observations.emplace_back(3, 300, -1, "camera");
+  extractor.update(makeDepthFrame(3, 1), tracks);
+  EXPECT_EQ(tracks.front().shape->pixelSupport(tracks.front().shape->confirmed()), 4u);
 }
 
 TEST(AccumulatedObjectExtractor, TrimmedPointBoundsExcludeConfirmedOutliers) {

@@ -265,6 +265,33 @@ TEST(InstanceForwarding, ClosedSetLabels) {
   EXPECT_EQ(cluster.semantics, expected_semantics);
 }
 
+TEST(InstanceForwarding, MixedCategoriesUseFirstColumnOrderedPixel) {
+  InstanceForwarding::Config config;
+  CategoryFilter::Config filter_config;
+  filter_config.invalid = {5};
+  config.instance_filter = filter_config;
+  InstanceForwarding detector(config);
+  hydra::VolumetricMap map(hydra::VolumetricMap::Config{});
+  hydra::InputData input{nullptr};
+  input.instance_image = cv::Mat::zeros(2, 3, CV_16S);
+  input.label_image = cv::Mat(2, 3, CV_32S, cv::Scalar(5));
+  input.range_image = cv::Mat(2, 3, CV_32FC1, 1.0f);
+  input.instance_image.at<InputData::InstanceType>(1, 0) = 7;
+  input.instance_image.at<InputData::InstanceType>(0, 1) = 7;
+  input.instance_image.at<InputData::InstanceType>(0, 2) = 7;
+  input.label_image.at<InputData::LabelType>(1, 0) = 3;
+  FrameData data{input};
+  data.object_image = cv::Mat::zeros(2, 3, CV_32S);
+
+  detector.processInput(map, data);
+  ASSERT_EQ(data.semantic_clusters.size(), 1u);
+  const auto& cluster = data.semantic_clusters.front();
+  EXPECT_EQ(cluster.id, 7);
+  const Pixels expected{{0, 1}, {1, 0}, {2, 0}};
+  EXPECT_EQ(cluster.pixels, expected);
+  EXPECT_EQ(cluster.semantics, SemanticClusterInfo{3});
+}
+
 TEST(InstanceForwarding, OpenSetFeatures) {
   InstanceForwarding::Config config;
   config.zero_is_unlabeled = false;

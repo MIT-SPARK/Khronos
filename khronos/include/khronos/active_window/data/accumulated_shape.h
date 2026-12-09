@@ -74,6 +74,8 @@ class AccumulatedShape {
   std::map<Frame, size_t> frames_;
   spatial_hash::IndexHashMap<size_t> voxel_indices_;
   std::vector<std::pair<GlobalIndex, Voxel>> voxels_;
+  std::vector<size_t> batch_pixels_;
+  std::vector<size_t> touched_;
 };
 
 void declare_config(AccumulatedShape::Config& config);

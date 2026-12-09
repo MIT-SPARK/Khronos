@@ -159,15 +159,11 @@ size_t AccumulatedShape::voxelIndex(const GlobalIndex& index) {
 
 void AccumulatedShape::add(const Frame& frame,
                            const std::vector<std::pair<size_t, Point>>& points) {
-  struct VoxelUpdate {
-    std::optional<size_t> voxel;
-    size_t pixels = 0;
-  };
-
   const spatial_hash::Grid<GlobalIndex> grid(config_.voxel_size);
-  spatial_hash::IndexHashMap<VoxelUpdate> touched;
-  std::optional<GlobalIndex> previous;
-  VoxelUpdate* update = nullptr;
+  batch_pixels_.assign(voxels_.size(), 0);
+  touched_.clear();
+  touched_.reserve(std::min(points.size(), voxels_.size()));
+  std::optional<std::pair<GlobalIndex, size_t>> previous;
   const auto seed = boost::hash_value(frame);
   const auto frame_id = frameId(frame);
   for (const auto& [pixel, point] : points) {
@@ -176,35 +172,31 @@ void AccumulatedShape::add(const Frame& frame,
     }
 
     const auto index = grid.toIndex(point);
-    if (!previous || index != *previous) {
-      const auto [entry, inserted] = touched.try_emplace(index);
-      previous = index;
-      // Entries in touched remain stable across insertion and rehashing.
-      update = &entry->second;
-      if (inserted) {
-        const auto location = voxelIndex(index);
-        const auto& voxel = voxels_[location].second;
-        if (!voxel.observations.empty() && frame_id <= voxel.observations.back().first) {
-          const auto position = std::lower_bound(
-              voxel.observations.begin(),
-              voxel.observations.end(),
-              frame_id,
-              [](const auto& observation, size_t key) { return observation.first < key; });
-          if (position != voxel.observations.end() && position->first == frame_id) {
-            continue;
-          }
-        }
-
-        update->voxel = location;
+    if (!previous || index != previous->first) {
+      previous.emplace(index, voxelIndex(index));
+      if (batch_pixels_.size() < voxels_.size()) {
+        batch_pixels_.resize(voxels_.size(), 0);
       }
     }
 
-    if (!update->voxel) {
-      continue;
+    const auto location = previous->second;
+    auto& voxel = voxels_[location].second;
+    if (!batch_pixels_[location]) {
+      if (!voxel.observations.empty() && frame_id <= voxel.observations.back().first) {
+        const auto position = std::lower_bound(
+            voxel.observations.begin(),
+            voxel.observations.end(),
+            frame_id,
+            [](const auto& observation, size_t key) { return observation.first < key; });
+        if (position != voxel.observations.end() && position->first == frame_id) {
+          continue;
+        }
+      }
+
+      touched_.push_back(location);
     }
 
-    ++update->pixels;
-    auto& voxel = voxels_[*update->voxel].second;
+    ++batch_pixels_[location];
     if (config_.representation == Representation::kSamples) {
       auto priority = seed;
       boost::hash_combine(priority, pixel);
@@ -223,13 +215,9 @@ void AccumulatedShape::add(const Frame& frame,
     }
   }
 
-  for (const auto& [index, update] : touched) {
-    if (!update.voxel) {
-      continue;
-    }
-
-    auto& voxel = voxels_[*update.voxel].second;
-    recordObservation(voxel, frame_id, update.pixels);
+  for (const auto location : touched_) {
+    auto& voxel = voxels_[location].second;
+    recordObservation(voxel, frame_id, batch_pixels_[location]);
     if (config_.projective_consistency) {
       recordVisibility(voxel, frame_id, true);
     }

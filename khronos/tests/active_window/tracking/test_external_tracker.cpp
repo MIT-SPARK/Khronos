@@ -66,7 +66,6 @@ TEST(ExternalTracker, TrackingAndAccumulationCorrect) {
   EXPECT_EQ(tracks[1].id, 9);
   EXPECT_EQ(tracks[0].confirmedVoxels().size(), 1u);
   EXPECT_EQ(tracks[1].confirmedVoxels().size(), 1u);
-
 }
 
 }  // namespace khronos

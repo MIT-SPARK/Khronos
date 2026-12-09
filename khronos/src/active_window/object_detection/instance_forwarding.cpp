@@ -189,22 +189,34 @@ void InstanceForwarding::processInput(const VolumetricMap& /* map */, FrameData&
 }
 
 void InstanceForwarding::extractSemanticClusters(FrameData& data) {
+  cv::transpose(data.input.instance_image, instance_columns_);
+  cv::transpose(data.input.range_image, range_columns_);
+
   // Extract clusters
   std::unordered_map<FrameData::ObjectImageType, Pixels> clusters;
+  Pixels* last_pixels = nullptr;
+  InputData::InstanceType last_id = 0;
   for (int u = 0; u < data.input.instance_image.cols; u++) {
+    const auto instances = instance_columns_.ptr<InputData::InstanceType>(u);
+    const auto ranges = range_columns_.ptr<InputData::RangeType>(u);
     for (int v = 0; v < data.input.instance_image.rows; v++) {
-      const auto id = data.input.instance_image.at<InputData::InstanceType>(v, u);
+      const auto id = instances[v];
       if (config.zero_is_unlabeled && id == 0) {
         continue;
       }
 
-      const auto range = data.input.range_image.at<InputData::RangeType>(v, u);
+      const auto range = ranges[v];
       if (!std::isfinite(range) || range < config.min_range ||
           (config.max_range > 0.f && range > config.max_range)) {
         continue;
       }
 
-      clusters[id].emplace_back(u, v);
+      if (!last_pixels || id != last_id) {
+        last_pixels = &clusters[id];
+        last_id = id;
+      }
+
+      last_pixels->emplace_back(u, v);
     }
   }
 
