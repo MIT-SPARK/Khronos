@@ -77,23 +77,6 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(
     return nullptr;
   }
 
-  auto object = extractStaticObject(track);
-  if (!object) {
-    return nullptr;
-  }
-
-  if (track.semantics) {
-    object->semantic_label = track.semantics->category_id;
-    object->semantic_feature = track.semantics->feature;
-  }
-  object->first_observed_ns = {track.first_seen};
-  object->last_observed_ns = {track.last_seen};
-  object->position = object->bounding_box.world_P_center.cast<double>();
-  return object;
-}
-
-KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractStaticObject(
-    const Track& track) const {
   if (!track.accumulated_bounding_box.isValid()) {
     if (track.accumulated_voxels.empty()) {
       HYDRA_LOG_FIRST_N(WARNING,
@@ -133,6 +116,14 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractStaticObject(
   }
 
   MLOG(3, "Extracted track {} with volume {} and {} points.", track.id, volume, voxels.size());
+  if (track.semantics) {
+    object->semantic_label = track.semantics->category_id;
+    object->semantic_feature = track.semantics->feature;
+  }
+
+  object->first_observed_ns = {track.first_seen};
+  object->last_observed_ns = {track.last_seen};
+  object->position = object->bounding_box.world_P_center.cast<double>();
   return object;
 }
 

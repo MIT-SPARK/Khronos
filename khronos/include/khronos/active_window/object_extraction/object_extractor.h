@@ -37,19 +37,14 @@
 
 #pragma once
 
-#include <optional>
-
 #include "khronos/active_window/data/frame_data_buffer.h"
 #include "khronos/active_window/data/track.h"
 
 namespace khronos {
 
-/**
- * @brief Interface class to extract object representations from the active window.
- */
+//! brief Interface class to extract object representations from the active window.
 class ObjectExtractor {
  public:
-  // Construction.
   ObjectExtractor() = default;
   virtual ~ObjectExtractor() = default;
 

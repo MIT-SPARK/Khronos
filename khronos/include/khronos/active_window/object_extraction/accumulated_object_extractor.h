@@ -62,16 +62,14 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
     float max_object_volume = 4.0f;
   } const config;
 
-  // Construction.
   explicit AccumulatedObjectExtractor(const Config& config);
+
   virtual ~AccumulatedObjectExtractor() = default;
 
   KhronosObjectAttributes::Ptr extractObject(const Track& track,
                                              const FrameDataBuffer& frame_data) override;
 
  private:
-  KhronosObjectAttributes::Ptr extractStaticObject(const Track& track) const;
-
   inline static const auto registration_ =
       config::RegistrationWithConfig<ObjectExtractor,
                                      AccumulatedObjectExtractor,
