@@ -37,7 +37,6 @@
 
 #pragma once
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <config_utilities/factory.h>
@@ -102,6 +101,12 @@ class MeshObjectExtractor : public ObjectExtractor {
     hydra::MeshIntegrator::Config mesh_integrator;
   } const config;
 
+  struct FrameIdPair {
+    FrameData::Ptr frame;
+    int id;
+  };
+  using FrameIdPairs = std::vector<FrameIdPair>;
+
   explicit MeshObjectExtractor(const Config& config);
 
   virtual ~MeshObjectExtractor() = default;
@@ -121,17 +126,13 @@ class MeshObjectExtractor : public ObjectExtractor {
    * @param frame_data The frame data buffer to collect frames from.
    * @returns A list of frames and the corresponding semantic cluster ID.
    */
-  static std::vector<std::pair<FrameData::Ptr, int>> collectSemanticFrames(
-      const Track& track,
-      const FrameDataBuffer& frame_data);
+  static FrameIdPairs collectSemanticFrames(const Track& track, const FrameDataBuffer& frame_data);
 
   /**
    * @brief Compute the observed reconstruction extent, optionally trimming outliers.
-   * The extent can have zero thickness along an axis before reconstruction padding.
-   * @param frames  A list of frames and the corresponding semantic cluster ID to get the extent
-   * for.
+   * @param frames  A list of frames and corresponding semantic cluster IDs to get the extent for
    */
-  BoundingBox computeExtent(const std::vector<std::pair<FrameData::Ptr, int>>& frames) const;
+  BoundingBox computeExtent(const FrameIdPairs& frames) const;
 
   //! Compute the confidence of a voxel belonging to the object of interest.
   virtual float computeConfidence(const TsdfVoxel& tsdf_voxel,

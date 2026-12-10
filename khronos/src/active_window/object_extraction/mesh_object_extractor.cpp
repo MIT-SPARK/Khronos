@@ -53,9 +53,12 @@
 #include "khronos/utils/geometry_utils.h"
 
 namespace khronos {
+
+using FrameIdPairs = MeshObjectExtractor::FrameIdPairs;
+
 namespace {
 
-void allocateSurfaceBlocks(const std::vector<std::pair<FrameData::Ptr, int>>& frames,
+void allocateSurfaceBlocks(const FrameIdPairs& frames,
                            VolumetricMap& map,
                            const BoundingBox* bounds) {
   spatial_hash::IndexSet surface_blocks;
@@ -77,8 +80,9 @@ void allocateSurfaceBlocks(const std::vector<std::pair<FrameData::Ptr, int>>& fr
   }
 
   // Include the truncation band and the neighboring voxels needed for meshing.
-  const auto padding = static_cast<int>(
-      std::ceil((map.config.truncation_distance + map.config.voxel_size) / map.blockSize()));
+  const auto block_size = map.blockSize();
+  const auto num_blocks = (map.config.truncation_distance + map.config.voxel_size) / block_size;
+  const auto padding = static_cast<int>(std::ceil(num_blocks));
   for (const auto& index : surface_blocks) {
     for (int x = -padding; x <= padding; ++x) {
       for (int y = -padding; y <= padding; ++y) {
@@ -88,6 +92,22 @@ void allocateSurfaceBlocks(const std::vector<std::pair<FrameData::Ptr, int>>& fr
       }
     }
   }
+}
+
+VolumetricMap::Config makeMapConfig(const MeshObjectExtractor::Config& config,
+                                    const BoundingBox& extent) {
+  VolumetricMap::Config map_config;
+  if (config.object_reconstruction_resolution < 0.0f) {
+    map_config.voxel_size = extent.dimensions.maxCoeff() * -config.object_reconstruction_resolution;
+    map_config.voxel_size = std::max(map_config.voxel_size, config.min_reconstruction_resolution);
+  } else {
+    map_config.voxel_size = config.object_reconstruction_resolution;
+  }
+  map_config.voxels_per_side = 8;
+  map_config.truncation_distance = map_config.voxel_size * 2;
+  map_config.with_semantics = true;
+  map_config.with_tracking = false;
+  return map_config;
 }
 
 }  // namespace
@@ -141,7 +161,7 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
   const auto name = getTrackName(track);
   const auto frames = collectSemanticFrames(track, frame_data);
   if (frames.empty()) {
-    MLOG(3, "Dropping {}: no semantic observations.", name);
+    MLOG(3, "Dropping {}: no semantic observations", name);
     return nullptr;
   }
 
@@ -154,17 +174,7 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
   MLOG(3, "Using extents of {} for {} during extraction", extent, name);
 
   // Setup a volumetric map to reconstruct this object.
-  VolumetricMap::Config map_config;
-  if (config.object_reconstruction_resolution < 0.0f) {
-    map_config.voxel_size = extent.dimensions.maxCoeff() * -config.object_reconstruction_resolution;
-    map_config.voxel_size = std::max(map_config.voxel_size, config.min_reconstruction_resolution);
-  } else {
-    map_config.voxel_size = config.object_reconstruction_resolution;
-  }
-  map_config.voxels_per_side = 8;
-  map_config.truncation_distance = map_config.voxel_size * 2;
-  map_config.with_semantics = true;
-  map_config.with_tracking = false;
+  const auto map_config = makeMapConfig(config, extent);
   if (!config::isValid(map_config)) {
     return nullptr;
   }
@@ -213,13 +223,12 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
       }
 
       const hydra::SemanticVoxel& confidence_voxel = confidence_block.getVoxel(i);
-      const float confidence = computeConfidence(tsdf_voxel, confidence_voxel);
+      const float conf = computeConfidence(tsdf_voxel, confidence_voxel);
       if (config.visualize_classification) {
         // Do not prune away low confidence voxels but instead visualize them.
-        // NOTE(lschmid): High jack confidence -1 to idnicate not enough observations.
-        tsdf_voxel.color =
-            confidence >= 0 ? spark_dsg::colormaps::quality(confidence) : Color::gray();
-      } else if (confidence < config.min_object_reconstruction_confidence) {
+        // NOTE(lschmid): Hijack confidence -1 to indicate not enough observations.
+        tsdf_voxel.color = conf >= 0 ? spark_dsg::colormaps::quality(conf) : Color::gray();
+      } else if (conf < config.min_object_reconstruction_confidence) {
         tsdf_voxel.distance = map_config.truncation_distance;
       }
     }
@@ -244,28 +253,21 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
     object->bounding_box = BoundingBox(object->mesh.points, bbox_type);
   }
 
-  if (object->bounding_box.volume() > config.max_object_volume) {
-    MLOG(3,
-         "Dropping {}: large volume ({} > {}).",
-         name,
-         object->bounding_box.volume(),
-         config.max_object_volume);
+  const auto volume = object->bounding_box.volume();
+  if (volume > config.max_object_volume) {
+    MLOG(3, "Dropping {}: large volume ({} > {}).", name, volume, config.max_object_volume);
     return nullptr;
   }
 
-  if (object->bounding_box.volume() < config.min_object_volume) {
-    MLOG(3,
-         "Dropping {}: small volume ({} < {}).",
-         name,
-         object->bounding_box.volume(),
-         config.min_object_volume);
+  if (volume < config.min_object_volume) {
+    MLOG(3, "Dropping {}: small volume ({} < {}).", name, volume, config.min_object_volume);
     return nullptr;
   }
 
   MLOG(3,
        "Extracted {} with volume {}, confidence {}, mesh size {}.",
        name,
-       object->bounding_box.volume(),
+       volume,
        track.confidence,
        object->mesh.points.size());
 
@@ -287,26 +289,27 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
   return object;
 }
 
-std::vector<std::pair<FrameData::Ptr, int>> MeshObjectExtractor::collectSemanticFrames(
-    const Track& track,
-    const FrameDataBuffer& frame_data) {
-  std::vector<std::pair<FrameData::Ptr, int>> result;
+FrameIdPairs MeshObjectExtractor::collectSemanticFrames(const Track& track,
+                                                        const FrameDataBuffer& frame_data) {
+  FrameIdPairs result;
   for (const Observation& observation : track.observations) {
     if (observation.semantic_cluster_id == -1) {
       // TODO(nathan) this might need to be relaxed
       continue;
     }
+
     const auto frame = frame_data.getData(observation.stamp, observation.sensor);
     if (!frame) {
       continue;
     }
+
     result.emplace_back(frame, observation.semantic_cluster_id);
   }
+
   return result;
 }
 
-BoundingBox MeshObjectExtractor::computeExtent(
-    const std::vector<std::pair<FrameData::Ptr, int>>& frames) const {
+BoundingBox MeshObjectExtractor::computeExtent(const FrameIdPairs& frames) const {
   std::array<std::vector<float>, 3> coordinates;
   for (const auto& [frame, id] : frames) {
     // explicit variable required for lambda capture by clang for some reason
@@ -368,20 +371,18 @@ BoundingBox MeshObjectExtractor::computeExtent(
   return BoundingBox(upper - lower, (upper + lower) * 0.5f);
 }
 
-float MeshObjectExtractor::computeConfidence(const TsdfVoxel& /* tsdf_voxel */,
-                                             const hydra::SemanticVoxel& confidence_voxel) const {
-  if (confidence_voxel.empty) {
+float MeshObjectExtractor::computeConfidence(const TsdfVoxel&,
+                                             const hydra::SemanticVoxel& voxel) const {
+  if (voxel.empty) {
     return 0.0f;
   }
 
-  const float total_observations =
-      confidence_voxel.semantic_likelihoods(0) + confidence_voxel.semantic_likelihoods(1);
-
+  const float total_observations = voxel.semantic_likelihoods(0) + voxel.semantic_likelihoods(1);
   if (total_observations < config.min_object_reconstruction_observations) {
-    return -1.f;
+    return -1.0f;
   }
 
-  return confidence_voxel.semantic_likelihoods(1) / total_observations;
+  return voxel.semantic_likelihoods(1) / total_observations;
 }
 
 bool MeshObjectExtractor::trackIsValid(const Track& track) const {
