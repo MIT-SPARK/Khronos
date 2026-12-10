@@ -56,7 +56,7 @@ GlobalIndexSet largestComponent(const GlobalIndexSet& voxels, float voxel_size, 
       for (int z = -limit; z <= limit; ++z) {
         const GlobalIndex offset(x, y, z);
         const auto distance = offset.cast<float>().squaredNorm();
-        if (distance > 0 && distance <= radius * radius + 1.0e-5f) {
+        if (distance > 0 && distance <= radius * radius) {
           offsets.push_back(offset);
         }
       }
