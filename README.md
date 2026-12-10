@@ -19,7 +19,6 @@ Khronos is a unified approach that can reason about short-term dynamics and long
 * [Run Khronos](#run-khronos)
 * [Run Khronos on real Data](#run-khronos-on-real-data)
 * [Open-Set Segmentation](#open-set-segmentation)
-* [Supplied instance identities](#supplied-instance-identities)
 * [Visualize 4D Map](#visualize-4d-map)
 * [Evaluation](#evaluation)
 
@@ -162,26 +161,6 @@ For example:
 ```bash
 ros2 launch khronos_ros uhumans2_khronos.launch.yaml use_gt_semantics:=false use_openset_semantics:=true
 ```
-
-## Supplied instance identities
-
-For annotations or an external tracker that supplies stable instance IDs, use `ExternalTracker` to retain those identities across observations.
-Enable voxel accumulation when using `AccumulatedObjectExtractor`:
-
-```yaml
-active_window:
-  tracker:
-    type: ExternalTracker
-    min_num_observations: 5
-    accumulate_voxels: true
-    voxel_size: 0.05
-    min_voxel_hits: 3
-  object_extractor: {type: AccumulatedObjectExtractor, min_object_volume: 0.001}
-```
-
-Set the volume limit for the smallest objects of interest and the voxel confirmation threshold for the input frame rate.
-`AccumulatedObjectExtractor` can suppress disconnected depth or mask outliers with `only_largest_component: true` and `component_radius_m: 0.2`.
-The filter applies to both the stored points and their bounding box before testing object volume.
 
 ## Visualize 4D map
 
