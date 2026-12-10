@@ -101,22 +101,32 @@ void ObjectWorkerPool::join() {
 
 size_t ObjectWorkerPool::numRunning() const { return curr_workers_; }
 
+bool ObjectWorkerPool::extractionEnabled(bool is_dynamic) const {
+  if (is_dynamic) {
+    return dynamic_extractor_ != nullptr;
+  } else {
+    return extractor_ != nullptr;
+  }
+}
+
 void ObjectWorkerPool::submit(TimeStamp stamp,
                               const Track& track,
                               const FrameDataBuffer& frame_data) {
+  using hydra::NodeUpdate;
+
   TrackLogger::EvictedObservations evicted;
   if (logger_) {
     evicted = logger_->takeEvicted(track);
   }
 
-  if (track.is_dynamic ? !dynamic_extractor_ : !extractor_) {
+  if (!extractionEnabled(track.is_dynamic)) {
     if (logger_) {
       logger_->log(track, frame_data, false, std::move(evicted));  // no extractor, so no object
     }
 
     std::lock_guard<std::mutex> lock(output_mutex_);
-    output_.emplace_back(hydra::NodeUpdate{
-        nullptr, static_cast<size_t>(track.id), hydra::NodeUpdate::UpdateType::Delete});
+    const auto id = static_cast<size_t>(track.id);
+    output_.emplace_back(NodeUpdate{nullptr, id, NodeUpdate::UpdateType::Delete});
     return;
   }
 
@@ -167,12 +177,14 @@ void ObjectWorkerPool::spin() {
 }
 
 void ObjectWorkerPool::runOnce(Request::Ptr req) const {
+  using hydra::NodeUpdate;
+  using spark_dsg::NodeAttributes;
+
   const auto start = std::chrono::high_resolution_clock::now();
   auto attrs = runBlocking(req->track, req->frame_data);
   const auto stop = std::chrono::high_resolution_clock::now();
 
   ElapsedTimeRecorder::instance().record("active_window/extract_object", req->stamp, stop - start);
-
   if (logger_) {
     logger_->log(req->track, req->frame_data, attrs != nullptr, std::move(req->evicted));
   }
@@ -182,20 +194,17 @@ void ObjectWorkerPool::runOnce(Request::Ptr req) const {
     attrs->is_active = false;
   }
 
-  {
+  {  // output critical section
     std::lock_guard<std::mutex> lock(output_mutex_);
+    const auto id = static_cast<size_t>(req->track.id);
     if (attrs) {
-      output_.emplace_back(
-          hydra::NodeUpdate{std::shared_ptr<spark_dsg::NodeAttributes>(std::move(attrs)),
-                            static_cast<size_t>(req->track.id)});
+      output_.emplace_back(NodeUpdate{std::shared_ptr<NodeAttributes>(std::move(attrs)), id});
     } else {
-      output_.emplace_back(hydra::NodeUpdate{
-          nullptr, static_cast<size_t>(req->track.id), hydra::NodeUpdate::UpdateType::Delete});
+      output_.emplace_back(NodeUpdate{nullptr, id, NodeUpdate::UpdateType::Delete});
     }
-  }
+  }  // end output critical section
 
-  // Only count the worker as done once its result is visible to fill(), so join() + fill()
-  // never miss it.
+  // Only count the worker as done once its result is visible to fill()
   curr_workers_--;
 }
 

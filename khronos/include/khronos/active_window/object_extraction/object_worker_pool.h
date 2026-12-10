@@ -96,6 +96,7 @@ class ObjectWorkerPool {
  private:
   void spin();
   void runOnce(Request::Ptr request) const;
+  bool extractionEnabled(bool is_dynamic) const;
 
   std::atomic<bool> should_shutdown_;
   std::unique_ptr<std::thread> spin_thread_;

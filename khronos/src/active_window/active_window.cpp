@@ -368,8 +368,11 @@ hydra::ActiveWindowOutput::Ptr ActiveWindow::extractOutputData(const FrameData& 
       continue;
     }
 
-    std::shared_ptr<KhronosObjectAttributes> output_object =
-        track.is_dynamic ? extraction_worker_.extractDynamic(track, false) : nullptr;
+    std::shared_ptr<KhronosObjectAttributes> output_object;
+    if (track.is_dynamic) {
+      output_object = extraction_worker_.extractDynamic(track, false);
+    }
+
     if (!output_object) {
       output_object = createObjectAttributes(track, config.live_accumulated_bounding_box);
     }
@@ -381,8 +384,7 @@ hydra::ActiveWindowOutput::Ptr ActiveWindow::extractOutputData(const FrameData& 
 }
 
 void ActiveWindow::extractInactiveObjects() {
-  // Extract all inactive objects to the output and remove the track from the
-  // tracker.
+  // Extract all inactive objects to the output and remove the track from the tracker.
   auto it = tracks_.begin();
   while (it != tracks_.end()) {
     if (it->is_active) {

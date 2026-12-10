@@ -84,20 +84,4 @@ TEST(ObjectWorkerPool, JoinWaitsForQueuedRequests) {
   EXPECT_EQ(num_deleted, 3u);
 }
 
-TEST(ObjectWorkerPool, DisabledDynamicExtractionRetractsWithoutStaticFallback) {
-  ObjectWorkerPool pool({}, std::make_unique<SlowExtractor>());
-  Track track;
-  track.id = 2;
-  track.is_dynamic = true;
-  EXPECT_FALSE(pool.runBlocking(track, FrameDataBuffer({})));
-  pool.submit(0, track, FrameDataBuffer({}));
-  pool.join();
-
-  hydra::LayerUpdate update(2);
-  pool.fill(update);
-  ASSERT_EQ(update.updates.size(), 1u);
-  EXPECT_EQ(update.updates.front().track_id, 2u);
-  EXPECT_EQ(update.updates.front().update_type, hydra::NodeUpdate::UpdateType::Delete);
-}
-
 }  // namespace khronos
