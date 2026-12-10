@@ -38,6 +38,8 @@
 #include "khronos/active_window/data/track.h"
 
 #include <algorithm>
+#include <iterator>
+#include <tuple>
 
 #include <spatial_hash/grid.h>
 
@@ -120,6 +122,20 @@ void Track::absorb(Track&& other) {
   std::stable_sort(observations.begin(),
                    observations.end(),
                    [](const Observation& a, const Observation& b) { return a.stamp < b.stamp; });
+
+  trajectory.insert(trajectory.end(),
+                    std::make_move_iterator(other.trajectory.begin()),
+                    std::make_move_iterator(other.trajectory.end()));
+  std::stable_sort(trajectory.begin(), trajectory.end(), [](const auto& a, const auto& b) {
+    return std::tie(a.stamp, a.sensor, a.cluster_id) < std::tie(b.stamp, b.sensor, b.cluster_id);
+  });
+  trajectory.erase(std::unique(trajectory.begin(),
+                               trajectory.end(),
+                               [](const auto& a, const auto& b) {
+                                 return a.stamp == b.stamp && a.sensor == b.sensor &&
+                                        a.cluster_id == b.cluster_id;
+                               }),
+                   trajectory.end());
 
   // Both tracks observed the object at different times, so their hits add up.
   if (accumulated_voxels.empty()) {

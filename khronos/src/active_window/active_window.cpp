@@ -103,6 +103,8 @@ void declare_config(ActiveWindow::Config& config) {
   field(config.tracking_integrator, "tracking_integrator");
   config.object_extractor.setOptional();
   field(config.object_extractor, "object_extractor");
+  config.dynamic_object_extractor.setOptional();
+  field(config.dynamic_object_extractor, "dynamic_object_extractor");
   field(config.extraction_worker, "extraction_worker");
   field(config.track_logger, "track_logger");
   field(config.mesh_integrator, "mesh_integrator");
@@ -134,7 +136,10 @@ ActiveWindow::ActiveWindow(const Config& config,
       tracking_integrator_(config.tracking_integrator, map_window_.get()),
       mesh_integrator_(config.mesh_integrator),
       track_logger_(std::make_shared<TrackLogger>(config.track_logger, context->config.robot)),
-      extraction_worker_(config.extraction_worker, config.object_extractor.create(), track_logger_),
+      extraction_worker_(config.extraction_worker,
+                         config.object_extractor.create(),
+                         track_logger_,
+                         config.dynamic_object_extractor.create()),
       sinks_(KhronosSink::instantiate(config.khronos_sinks,
                                       context->config.robot,
                                       context->labelspace())),
@@ -175,6 +180,7 @@ void ActiveWindow::stop(bool force) {
     finishMapping();
   }
 
+  extraction_worker_.join();
   track_logger_->flush();
 }
 
@@ -222,6 +228,8 @@ hydra::ActiveWindowOutput::Ptr ActiveWindow::spinOnce(const hydra::InputData::Pt
     pending_retractions_.insert(
         pending_retractions_.end(), retracted_ids.begin(), retracted_ids.end());
   }
+
+  extraction_worker_.update(*data, tracks_);
 
   // Update track active status using the active window's VolumetricWindow policy.
   updateTrackingStatus(*data);
@@ -360,7 +368,15 @@ hydra::ActiveWindowOutput::Ptr ActiveWindow::extractOutputData(const FrameData& 
       continue;
     }
 
-    auto output_object = createObjectAttributes(track, config.live_accumulated_bounding_box);
+    std::shared_ptr<KhronosObjectAttributes> output_object;
+    if (track.is_dynamic) {
+      output_object = extraction_worker_.extractDynamic(track, false);
+    }
+
+    if (!output_object) {
+      output_object = createObjectAttributes(track, config.live_accumulated_bounding_box);
+    }
+
     update->updates.push_back(hydra::NodeUpdate{output_object, static_cast<size_t>(track.id)});
   }
 
@@ -368,8 +384,7 @@ hydra::ActiveWindowOutput::Ptr ActiveWindow::extractOutputData(const FrameData& 
 }
 
 void ActiveWindow::extractInactiveObjects() {
-  // Extract all inactive objects to the output and remove the track from the
-  // tracker.
+  // Extract all inactive objects to the output and remove the track from the tracker.
   auto it = tracks_.begin();
   while (it != tracks_.end()) {
     if (it->is_active) {

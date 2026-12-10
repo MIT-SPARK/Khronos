@@ -36,7 +36,6 @@
  * -------------------------------------------------------------------------- */
 
 #pragma once
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,9 +51,7 @@
 
 namespace khronos {
 
-/**
- * @brief An object extractor that performs mesh-based 3D reconstruction of objects to extract.
- */
+//! An object extractor that performs mesh-based 3D reconstruction of objects to extract.
 class MeshObjectExtractor : public ObjectExtractor {
  public:
   struct Config : hydra::VerbosityConfig {
@@ -71,9 +68,6 @@ class MeshObjectExtractor : public ObjectExtractor {
 
     // Only extract objects if the reconstruction is not empty.
     bool only_extract_reconstructed_objects = false;
-
-    // Dynamic objects are only valid if trajectory is longer than specified length.
-    float min_dynamic_displacement = 0.2f;
 
     // Only add vertices with a confidence larger than this to the object
     // reconstruction.
@@ -103,38 +97,17 @@ class MeshObjectExtractor : public ObjectExtractor {
     hydra::MeshIntegrator::Config mesh_integrator;
   } const config;
 
-  // Construction.
   explicit MeshObjectExtractor(const Config& config);
+
   virtual ~MeshObjectExtractor() = default;
 
   KhronosObjectAttributes::Ptr extractObject(const Track& track,
                                              const FrameDataBuffer& frame_data) override;
 
-  /**
-   * @brief Extract a dynamic object from the given track.
-   * @param track The track representing the object.
-   * @param frame_data The frame data buffer to extract the object from.
-   * @returns The extracted object attributes if valid, nullptr otherwise.
-   */
-  KhronosObjectAttributes::Ptr extractDynamicObject(const Track& track,
-                                                    const FrameDataBuffer& frame_data) const;
-
-  /**
-   * @brief Extract a static object from the given track.
-   * @param track The track representing the object.
-   * @param frame_data The frame data buffer to extract the object from.
-   * @returns The extracted object attributes if valid, nullptr otherwise.
-   */
-  KhronosObjectAttributes::Ptr extractStaticObject(const Track& track,
-                                                   const FrameDataBuffer& frame_datam) const;
-  /**
-   * @brief Check if a track meets the minimum criteria for object extraction.
-   */
+  //! Check if a track meets the minimum criteria for object extraction.
   bool trackIsValid(const Track& track) const;
 
-  /**
-   * @brief Get a human readable name for the given track for printing.
-   */
+  //! Get a human readable name for the given track for printing.
   static std::string getTrackName(const Track& track);
 
   /**
@@ -154,9 +127,7 @@ class MeshObjectExtractor : public ObjectExtractor {
    */
   BoundingBox computeExtent(const std::vector<std::pair<FrameData::Ptr, int>>& frames) const;
 
-  /**
-   * @brief Compute the confidence of a voxel belonging to the object of interest.
-   */
+  //! Compute the confidence of a voxel belonging to the object of interest.
   virtual float computeConfidence(const TsdfVoxel& tsdf_voxel,
                                   const hydra::SemanticVoxel& confidence_voxel) const;
 

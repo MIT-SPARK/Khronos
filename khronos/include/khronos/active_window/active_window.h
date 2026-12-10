@@ -97,6 +97,7 @@ class ActiveWindow : public hydra::ActiveWindowModule {
     hydra::SensorMap<SensorProcessor>::Config processors;
     TrackingIntegrator::Config tracking_integrator;
     config::VirtualConfig<ObjectExtractor> object_extractor;
+    config::VirtualConfig<DynamicObjectExtractor> dynamic_object_extractor;
     ObjectWorkerPool::Config extraction_worker;
     //! Logs the observations of tracks handed to object extraction (off by default)
     TrackLogger::Config track_logger;

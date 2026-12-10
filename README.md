@@ -182,6 +182,10 @@ You can play forward or backward, and see Khronos' estimate of the state of the 
 
 For more information on how to perform evaluation, see [this readme](khronos_eval/README.md).
 
+## Configuration
+
+For more information on how to set up various features of khronos, see [this readme](doc/configuration.md).
+
 # Contributing
 This is an open-source project and pull requests for features and fixes are very welcome! We follow the [Feature-Branch-Workflow](https://www.atlassian.com/git/tutorials/comparing-workflows/feature-branch-workflow) and the [google C++ style guide](https://google.github.io/styleguide/cppguide.html). To adhere to this, please setup the auto formatter and linter for khronos as follows:
 ```bash

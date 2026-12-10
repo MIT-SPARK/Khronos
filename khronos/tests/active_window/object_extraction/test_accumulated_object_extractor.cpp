@@ -77,22 +77,12 @@ TEST(AccumulatedObjectExtractor, DropsInvalidTracks) {
   EXPECT_FALSE(makeExtractor(0.0f, 0.2f).extractObject(track, FrameDataBuffer({})));
 }
 
-TEST(AccumulatedObjectExtractor, DynamicTrackKeepsLastState) {
-  Track track;
-  track.id = 4;
-  track.confidence = 1.0f;
+TEST(AccumulatedObjectExtractor, RejectsDynamicTracksWithValidStaticGeometry) {
+  auto track = makeStaticTrack({GlobalIndex(0, 0, 0), GlobalIndex(1, 1, 1)});
+  auto extractor = makeExtractor();
+  ASSERT_TRUE(extractor.extractObject(track, FrameDataBuffer({})));
   track.is_dynamic = true;
-  track.last_seen = 30;
-  track.last_centroid = Point(1.0f, 2.0f, 3.0f);
-  track.last_bounding_box = BoundingBox(Point::Constant(0.5f), track.last_centroid);
-
-  const auto object = makeExtractor().extractObject(track, FrameDataBuffer({}));
-  ASSERT_TRUE(object);
-  ASSERT_EQ(object->trajectory_positions.size(), 1u);
-  EXPECT_TRUE(object->trajectory_positions[0].isApprox(track.last_centroid));
-  EXPECT_EQ(object->trajectory_timestamps, std::vector<uint64_t>{30});
-  EXPECT_TRUE(object->bounding_box.world_P_center.isApprox(track.last_centroid));
-  EXPECT_EQ(object->mesh.numVertices(), 0u);
+  EXPECT_FALSE(extractor.extractObject(track, FrameDataBuffer({})));
 }
 
 TEST(AccumulatedObjectExtractor, CreatesFromYaml) {

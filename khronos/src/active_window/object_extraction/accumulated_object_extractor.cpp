@@ -64,6 +64,10 @@ AccumulatedObjectExtractor::AccumulatedObjectExtractor(const Config& config)
 KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(
     const Track& track,
     const FrameDataBuffer& /* frame_data */) {
+  if (track.is_dynamic) {
+    return nullptr;
+  }
+
   if (track.confidence <= config.min_object_allocation_confidence) {
     MLOG(3,
          "Dropping track {}: low confidence ({} <= {}).",
@@ -73,23 +77,6 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(
     return nullptr;
   }
 
-  auto object = track.is_dynamic ? extractDynamicObject(track) : extractStaticObject(track);
-  if (!object) {
-    return nullptr;
-  }
-
-  if (track.semantics) {
-    object->semantic_label = track.semantics->category_id;
-    object->semantic_feature = track.semantics->feature;
-  }
-  object->first_observed_ns = {track.first_seen};
-  object->last_observed_ns = {track.last_seen};
-  object->position = object->bounding_box.world_P_center.cast<double>();
-  return object;
-}
-
-KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractStaticObject(
-    const Track& track) const {
   if (!track.accumulated_bounding_box.isValid()) {
     if (track.accumulated_voxels.empty()) {
       HYDRA_LOG_FIRST_N(WARNING,
@@ -129,16 +116,14 @@ KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractStaticObject(
   }
 
   MLOG(3, "Extracted track {} with volume {} and {} points.", track.id, volume, voxels.size());
-  return object;
-}
+  if (track.semantics) {
+    object->semantic_label = track.semantics->category_id;
+    object->semantic_feature = track.semantics->feature;
+  }
 
-KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractDynamicObject(
-    const Track& track) const {
-  auto object = std::make_unique<KhronosObjectAttributes>();
-  object->bounding_box = track.last_bounding_box;
-  object->trajectory_positions = {track.last_centroid};
-  object->trajectory_timestamps = {track.last_seen};
-  MLOG(3, "Extracted dynamic track {}.", track.id);
+  object->first_observed_ns = {track.first_seen};
+  object->last_observed_ns = {track.last_seen};
+  object->position = object->bounding_box.world_P_center.cast<double>();
   return object;
 }
 

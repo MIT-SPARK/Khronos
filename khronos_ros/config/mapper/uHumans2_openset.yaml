@@ -79,13 +79,13 @@ active_window:
     num_threads: *active_window_threads
     temporal_buffer: *temporal_window
 
+  dynamic_object_extractor: {type: DynamicTrajectoryExtractor, min_dynamic_displacement: 1}
   object_extractor:
     type: MeshObjectExtractor
     verbosity: 1
     min_object_allocation_confidence: 0.5
     min_object_volume: 0.005 # m^3
     max_object_volume: 10.0 # m^3
-    min_dynamic_displacement: 1 # m
     only_extract_reconstructed_objects: true # used to be false
     min_object_reconstruction_confidence: 0.5
     min_object_reconstruction_observations: 0 # Can use higher for very noisy detections.
