@@ -236,10 +236,6 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
     point -= offset;
   }
 
-  if (!object) {
-    return nullptr;
-  }
-
   // General information.
   if (track.semantics) {
     object->semantic_label = track.semantics->category_id;
