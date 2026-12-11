@@ -50,8 +50,8 @@ class ExternalObjectExtractor : public BufferedObjectExtractor {
   virtual ~ExternalObjectExtractor() = default;
 
  protected:
-  virtual KhronosObjectAttributes::Ptr extractImpl(const Track& track,
-                                                   const FrameDataBuffer& buffer) override;
+  KhronosObjectAttributes::Ptr extractImpl(const Track& track,
+                                           const FrameDataBuffer& buffer) override;
 
   struct InstanceResult {
     double volume = 0;
