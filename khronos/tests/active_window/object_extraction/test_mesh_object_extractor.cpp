@@ -8,7 +8,8 @@ namespace {
 
 class TestableMeshExtractor : public MeshObjectExtractor {
  public:
-  TestableMeshExtractor(const MeshObjectExtractor::Config& config) : MeshObjectExtractor(config) {}
+  explicit TestableMeshExtractor(const MeshObjectExtractor::Config& config)
+      : MeshObjectExtractor(config) {}
 
   using MeshObjectExtractor::extractImpl;
 };
