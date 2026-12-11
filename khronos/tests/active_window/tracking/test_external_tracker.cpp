@@ -6,7 +6,7 @@
 namespace khronos {
 namespace {
 
-  std::shared_ptr<hydra::Sensor> makeCamera() {
+std::shared_ptr<hydra::Sensor> makeCamera() {
   hydra::Camera::Config camera;
   camera.width = 2;
   camera.height = 1;
@@ -18,9 +18,9 @@ namespace {
   camera.max_range = 10.0f;
   camera.extrinsics = hydra::ParamSensorExtrinsics::Config();
   return std::make_shared<hydra::Camera>(camera, "camera");
-  }
-
 }
+
+}  // namespace
 
 TEST(ExternalTracker, TrackingAndAccumulationCorrect) {
   const auto sensor = makeCamera();
