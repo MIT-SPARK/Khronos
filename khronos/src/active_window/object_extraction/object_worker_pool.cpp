@@ -79,6 +79,7 @@ ObjectWorkerPool::~ObjectWorkerPool() { stop(); }
 
 void ObjectWorkerPool::stop() {
   join();
+
   should_shutdown_ = true;
   if (spin_thread_) {
     spin_thread_->join();
@@ -89,8 +90,6 @@ void ObjectWorkerPool::stop() {
 
 void ObjectWorkerPool::join() {
   MLOG(1, "Joining {} extraction threads!", curr_workers_);
-  // Queued requests are pending too. The spin thread counts a request as a worker before it
-  // pops it, so a request is always either queued or counted.
   while (!work_queue_.empty() || curr_workers_ > 0) {
     MLOG(4, "Waiting on {} extraction threads to finish!", curr_workers_);
     std::this_thread::sleep_for(10ms);
@@ -99,18 +98,11 @@ void ObjectWorkerPool::join() {
 
 size_t ObjectWorkerPool::numRunning() const { return curr_workers_; }
 
-bool ObjectWorkerPool::extractionEnabled(bool is_dynamic) const {
-  if (is_dynamic) {
-    return dynamic_extractor_ != nullptr;
-  } else {
-    return extractor_ != nullptr;
-  }
-}
-
 void ObjectWorkerPool::submit(TimeStamp stamp, Track track) {
   using hydra::NodeUpdate;
 
   auto evicted = logger_ ? logger_->takeEvicted(track) : TrackLogger::EvictedObservations{};
+
   ObjectExtractor::Task task;
   if (track.is_dynamic && dynamic_extractor_) {
     task = [this](const Track& track) { return dynamic_extractor_->extract(track, true); };
@@ -150,7 +142,11 @@ void ObjectWorkerPool::update(const FrameData::Ptr& data, Tracks& tracks) {
 
 KhronosObjectAttributes::Ptr ObjectWorkerPool::extractDynamic(const Track& track,
                                                               bool final) const {
-  return dynamic_extractor_ ? dynamic_extractor_->extract(track, final) : nullptr;
+  if (!dynamic_extractor_) {
+    return nullptr;
+  }
+
+  return dynamic_extractor_->extract(track, final);
 }
 
 void ObjectWorkerPool::fill(hydra::LayerUpdate& update) {
@@ -188,8 +184,8 @@ void ObjectWorkerPool::runOnce(Request::Ptr req) const {
 
   req->task = {};
   const auto stop = std::chrono::high_resolution_clock::now();
-
   ElapsedTimeRecorder::instance().record("active_window/extract_object", req->stamp, stop - start);
+
   if (logger_) {
     logger_->log(req->track, FrameDataBuffer({}), attrs != nullptr, std::move(req->evicted));
   }
@@ -211,6 +207,14 @@ void ObjectWorkerPool::runOnce(Request::Ptr req) const {
 
   // Only count the worker as done once its result is visible to fill()
   curr_workers_--;
+}
+
+bool ObjectWorkerPool::extractionEnabled(bool is_dynamic) const {
+  if (is_dynamic) {
+    return dynamic_extractor_ != nullptr;
+  } else {
+    return extractor_ != nullptr;
+  }
 }
 
 }  // namespace khronos

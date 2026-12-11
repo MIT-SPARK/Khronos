@@ -6,6 +6,13 @@
 namespace khronos {
 namespace {
 
+class TestableMeshExtractor : public MeshObjectExtractor {
+ public:
+  TestableMeshExtractor(const MeshObjectExtractor::Config& config) : MeshObjectExtractor(config) {}
+
+  using MeshObjectExtractor::extractImpl;
+};
+
 FrameData::Ptr makePlane() {
   hydra::Camera::Config camera;
   camera.width = 32;
@@ -104,7 +111,7 @@ TEST(MeshObjectExtractor, ReconstructsTrimmedSegmentedSurfaceWithLargeInstanceId
   config.min_object_reconstruction_observations = 1;
   config.only_extract_reconstructed_objects = true;
   config.projective_integrator.default_config.num_threads = 1;
-  const auto object = MeshObjectExtractor(config).extractObject(track, frames);
+  const auto object = TestableMeshExtractor(config).extractImpl(track, frames);
   ASSERT_TRUE(object);
   EXPECT_GT(object->mesh.numFaces(), 0u);
   EXPECT_GT(object->bounding_box.dimensions.x(), 0.4f);
@@ -136,7 +143,7 @@ TEST(MeshObjectExtractor, ReconstructsPlanarObservationsWithoutExtentTrimming) {
   config.only_extract_reconstructed_objects = true;
   config.projective_integrator.default_config.num_threads = 1;
 
-  const auto object = MeshObjectExtractor(config).extractObject(track, frames);
+  const auto object = TestableMeshExtractor(config).extractImpl(track, frames);
   ASSERT_TRUE(object);
   EXPECT_GT(object->mesh.numFaces(), 0u);
   EXPECT_GT(object->bounding_box.dimensions.x(), 0.4f);

@@ -8,22 +8,27 @@ namespace khronos {
 //! Base for static extractors that replay retained frames after track retirement.
 class BufferedObjectExtractor : public ObjectExtractor {
  public:
-  explicit BufferedObjectExtractor(const FrameDataBuffer::Config& config) : frames_(config) {}
+  struct Config {
+    FrameDataBuffer::Config frame_data_buffer;
+  } const config;
 
-  void update(const FrameData::Ptr& data, const Tracks& tracks) override {
-    frames_.trimBuffer(tracks);
-    frames_.storeData(data);
-  }
+  explicit BufferedObjectExtractor(const Config& config);
 
-  Task prepare() override {
-    return [this, frames = frames_](const Track& track) { return extractObject(track, frames); };
-  }
+  void update(const FrameData::Ptr& data, const Tracks& tracks) override;
 
-  virtual KhronosObjectAttributes::Ptr extractObject(const Track& track,
-                                                     const FrameDataBuffer& frames) = 0;
+  Task prepare() override;
+
+  //! Non-threadsafe version of extraction (use `prepare() in multi-threaded context)
+  virtual KhronosObjectAttributes::Ptr extractObject(const Track& track) override;
+
+ protected:
+  virtual KhronosObjectAttributes::Ptr extractImpl(const Track& track,
+                                                   const FrameDataBuffer& frames) = 0;
 
  private:
   FrameDataBuffer frames_;
 };
+
+void declare_config(BufferedObjectExtractor::Config& config);
 
 }  // namespace khronos

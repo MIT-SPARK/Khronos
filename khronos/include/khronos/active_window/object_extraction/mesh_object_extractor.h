@@ -53,7 +53,7 @@ namespace khronos {
 //! An object extractor that performs mesh-based 3D reconstruction of objects to extract.
 class MeshObjectExtractor : public BufferedObjectExtractor {
  public:
-  struct Config : hydra::VerbosityConfig {
+  struct Config : BufferedObjectExtractor::Config, hydra::VerbosityConfig {
     Config() : VerbosityConfig("mesh_objects") {}
 
     // Extract only objects with an existence confidence larger than this value [0, 1].
@@ -99,7 +99,6 @@ class MeshObjectExtractor : public BufferedObjectExtractor {
 
     hydra::SensorMap<ObjectIntegrator>::Config projective_integrator;
     hydra::MeshIntegrator::Config mesh_integrator;
-    FrameDataBuffer::Config frame_data_buffer;
   } const config;
 
   struct FrameIdPair {
@@ -112,9 +111,6 @@ class MeshObjectExtractor : public BufferedObjectExtractor {
   explicit MeshObjectExtractor(const Config& config);
 
   virtual ~MeshObjectExtractor() = default;
-
-  KhronosObjectAttributes::Ptr extractObject(const Track& track,
-                                             const FrameDataBuffer& frame_data) override;
 
   //! Check if a track meets the minimum criteria for object extraction.
   bool trackIsValid(const Track& track) const;
@@ -139,6 +135,10 @@ class MeshObjectExtractor : public BufferedObjectExtractor {
   //! Compute the confidence of a voxel belonging to the object of interest.
   virtual float computeConfidence(const TsdfVoxel& tsdf_voxel,
                                   const hydra::SemanticVoxel& confidence_voxel) const;
+
+ protected:
+  KhronosObjectAttributes::Ptr extractImpl(const Track& track,
+                                           const FrameDataBuffer& frame_data) override;
 
  private:
   hydra::MeshIntegrator mesh_integrator_;

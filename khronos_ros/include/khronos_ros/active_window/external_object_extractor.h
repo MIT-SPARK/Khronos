@@ -19,7 +19,7 @@ class ExternalObjectExtractor : public BufferedObjectExtractor {
   using InferenceSrv = khronos_msgs::srv::ExtractImplicitObject;
   using Frames = std::vector<const FrameData*>;
 
-  struct Config : hydra::VerbosityConfig {
+  struct Config : BufferedObjectExtractor::Config, hydra::VerbosityConfig {
     //! Minimum track confidence to run external shape extractor
     float min_object_allocation_confidence = 0.5f;
     //! Minimum points required for a cluster
@@ -44,16 +44,15 @@ class ExternalObjectExtractor : public BufferedObjectExtractor {
     bool filter_prefer_near = true;
     //! Min fraction of largest cluster size to qualify as a candidate
     float filter_quality_ratio = 0.3f;
-    FrameDataBuffer::Config frame_data_buffer;
   } const config;
 
   explicit ExternalObjectExtractor(Config& config);
   virtual ~ExternalObjectExtractor() = default;
 
-  virtual KhronosObjectAttributes::Ptr extractObject(const Track& track,
-                                                     const FrameDataBuffer& buffer);
-
  protected:
+  virtual KhronosObjectAttributes::Ptr extractImpl(const Track& track,
+                                                   const FrameDataBuffer& buffer) override;
+
   struct InstanceResult {
     double volume = 0;
     int cluster_id = -1;

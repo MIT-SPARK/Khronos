@@ -156,8 +156,9 @@ BoundingBox computeTrimmedExtent(const FrameIdPairs& frames, float fraction, siz
 }  // namespace
 
 void declare_config(MeshObjectExtractor::Config& config) {
-  config::base<hydra::VerbosityConfig>(config);
   using namespace config;
+  base<hydra::VerbosityConfig>(config);
+  base<BufferedObjectExtractor::Config>(config);
   name("MeshObjectExtractor::Config");
   field(config.min_object_allocation_confidence, "min_object_allocation_confidence");
   field(config.min_object_volume, "min_object_volume");
@@ -172,7 +173,6 @@ void declare_config(MeshObjectExtractor::Config& config) {
   field(config.visualize_classification, "visualize_classification");
   field(config.projective_integrator, "projective_integrator");
   field(config.mesh_integrator, "mesh_integrator");
-  field(config.frame_data_buffer, "frame_data_buffer");
   enum_field(config.bbox_type, "bbox_type", std::vector<std::string>{"aabb", "raabb"});
 
   checkInRange(
@@ -190,12 +190,12 @@ void declare_config(MeshObjectExtractor::Config& config) {
 }
 
 MeshObjectExtractor::MeshObjectExtractor(const Config& config)
-    : BufferedObjectExtractor(config.frame_data_buffer),
+    : BufferedObjectExtractor(config),
       config(config::checkValid(config)),
       mesh_integrator_(config.mesh_integrator) {}
 
-KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& track,
-                                                                const FrameDataBuffer& frame_data) {
+KhronosObjectAttributes::Ptr MeshObjectExtractor::extractImpl(const Track& track,
+                                                              const FrameDataBuffer& frame_data) {
   if (config.object_reconstruction_resolution == 0.0f) {
     return nullptr;  // object extractor is disabled
   }

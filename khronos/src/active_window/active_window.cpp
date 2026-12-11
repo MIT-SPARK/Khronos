@@ -287,16 +287,12 @@ void ActiveWindow::finishMapping() {
     track.is_active = false;
   }
 
-  // Extract objects and wait for them to finish extraction.
-  const auto latest = latest_frame_.get();
-  if (!latest) {
-    HYDRA_LOG_IF(WARNING,
-                 num_frames_processed_ > 0,
-                 "No successfully processed frame available for final output!");
-    return;
+  if (!latest_frame_) {
+    return;  // no updates to extract objects from
   }
 
-  auto output = extractOutputData(*latest, false);
+  // Extract objects and wait for them to finish extraction.
+  auto output = extractOutputData(*latest_frame_, false);
   if (output && output_queue_) {
     output_queue_->push(output);
   }
