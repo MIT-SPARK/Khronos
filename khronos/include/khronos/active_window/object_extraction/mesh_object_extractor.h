@@ -104,6 +104,7 @@ class MeshObjectExtractor : public ObjectExtractor {
   struct FrameIdPair {
     FrameData::Ptr frame;
     int id;
+    const MeasurementCluster& cluster;
   };
   using FrameIdPairs = std::vector<FrameIdPair>;
 

@@ -62,15 +62,8 @@ void allocateSurfaceBlocks(const FrameIdPairs& frames,
                            VolumetricMap& map,
                            const BoundingBox* bounds) {
   spatial_hash::IndexSet surface_blocks;
-  for (const auto& [frame, id] : frames) {
-    const auto cluster = std::find_if(frame->semantic_clusters.begin(),
-                                      frame->semantic_clusters.end(),
-                                      [id](const auto& candidate) { return candidate.id == id; });
-    if (cluster == frame->semantic_clusters.end()) {
-      continue;
-    }
-
-    for (const auto& pixel : cluster->pixels) {
+  for (const auto& [frame, id, cluster] : frames) {
+    for (const auto& pixel : cluster.pixels) {
       const auto& vertex = frame->input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
       const Point point(vertex[0], vertex[1], vertex[2]);
       if (point.allFinite() && (!bounds || bounds->contains(point))) {
@@ -108,6 +101,56 @@ VolumetricMap::Config makeMapConfig(const MeshObjectExtractor::Config& config,
   map_config.with_semantics = true;
   map_config.with_tracking = false;
   return map_config;
+}
+
+BoundingBox computeExtentFromBoxes(const FrameIdPairs& frames) {
+  BoundingBox extents;
+  for (const auto& [frame, id, cluster] : frames) {
+    if (cluster.bounding_box.type == BoundingBox::Type::INVALID) {
+      continue;
+    }
+
+    extents.merge(cluster.bounding_box);
+  }
+
+  return extents;
+}
+
+BoundingBox computeTrimmedExtent(const FrameIdPairs& frames, float fraction, size_t sample_stride) {
+  std::array<std::vector<float>, 3> coordinates;
+  for (const auto& [frame, id, cluster] : frames) {
+    for (size_t index = 0; index < cluster.pixels.size(); index += sample_stride) {
+      const auto& pixel = cluster.pixels[index];
+      const auto& vertex = frame->input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
+      if (!std::isfinite(vertex[0]) || !std::isfinite(vertex[1]) || !std::isfinite(vertex[2])) {
+        continue;
+      }
+
+      coordinates[0].push_back(vertex[0]);
+      coordinates[1].push_back(vertex[1]);
+      coordinates[2].push_back(vertex[2]);
+    }
+  }
+
+  if (coordinates[0].empty()) {
+    return {};
+  }
+
+  Point lower;
+  Point upper;
+  const auto last = coordinates[0].size() - 1;
+  const auto lower_index = static_cast<size_t>(std::floor(fraction * last));
+  const auto upper_index = static_cast<size_t>(std::ceil((1.0f - fraction) * last));
+  for (size_t axis = 0; axis < coordinates.size(); ++axis) {
+    // builds bounds from upper and lower percentiles of the coordinates
+    auto& values = coordinates[axis];
+    std::nth_element(values.begin(), values.begin() + lower_index, values.end());
+    lower(axis) = values[lower_index];
+    std::nth_element(values.begin(), values.begin() + upper_index, values.end());
+    upper(axis) = values[upper_index];
+  }
+
+  return BoundingBox(upper - lower, (upper + lower) * 0.5f);
 }
 
 }  // namespace
@@ -168,6 +211,7 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
   // Compute the maximal extent and resolution.
   const auto extent = computeExtent(frames);
   if (extent.type == BoundingBox::Type::INVALID) {
+    MLOG(3, "Dropping {}: invalid extents", name);
     return nullptr;
   }
 
@@ -186,6 +230,7 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
   bounds.dimensions += Point::Constant(2.0f * map_config.voxel_size);
   const auto crop_extent = config.extent_trim_fraction > 0.0f;
   allocateSurfaceBlocks(frames, map, crop_extent ? &bounds : nullptr);
+
   auto& tsdf_layer = map.getTsdfLayer();
   auto& confidence_layer = *map.getSemanticLayer();
   MLOG(3,
@@ -196,7 +241,7 @@ KhronosObjectAttributes::Ptr MeshObjectExtractor::extractObject(const Track& tra
 
   // Perform 3D reconstruction using projective updates over all frames.
   hydra::SensorMap<ObjectIntegrator> integrator_map(config.projective_integrator);
-  for (const auto& [frame_data, segment_id] : frames) {
+  for (const auto& [frame_data, segment_id, cluster] : frames) {
     const auto sensor_name = frame_data->input.getSensor().name;
     const auto integrator = integrator_map.get(sensor_name);
     if (!integrator) {
@@ -303,72 +348,26 @@ FrameIdPairs MeshObjectExtractor::collectSemanticFrames(const Track& track,
       continue;
     }
 
-    result.emplace_back(frame, observation.semantic_cluster_id);
+    const auto id = observation.semantic_cluster_id;
+    const auto iter = std::find_if(frame->semantic_clusters.begin(),
+                                   frame->semantic_clusters.end(),
+                                   [id](const auto& cluster) { return cluster.id == id; });
+    if (iter == frame->semantic_clusters.end()) {
+      continue;  // this shouldn't happen
+    }
+
+    result.emplace_back(frame, id, *iter);
   }
 
   return result;
 }
 
 BoundingBox MeshObjectExtractor::computeExtent(const FrameIdPairs& frames) const {
-  std::array<std::vector<float>, 3> coordinates;
-  for (const auto& [frame, id] : frames) {
-    // explicit variable required for lambda capture by clang for some reason
-    const auto object_id = id;
-    const auto it =
-        std::find_if(frame->semantic_clusters.begin(),
-                     frame->semantic_clusters.end(),
-                     [object_id](const auto& cluster) { return cluster.id == object_id; });
-    if (it == frame->semantic_clusters.end()) {
-      continue;
-    }
-
-    if (config.extent_trim_fraction == 0.0f) {
-      if (it->bounding_box.type == BoundingBox::Type::INVALID) {
-        continue;
-      }
-
-      for (const auto& point : it->bounding_box.corners()) {
-        for (size_t axis = 0; axis < coordinates.size(); ++axis) {
-          coordinates[axis].push_back(point(axis));
-        }
-      }
-
-      continue;
-    }
-
-    for (size_t index = 0; index < it->pixels.size(); index += config.extent_sample_stride) {
-      const auto& pixel = it->pixels[index];
-      const auto& vertex = frame->input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
-      const Point point(vertex[0], vertex[1], vertex[2]);
-      if (!point.allFinite()) {
-        continue;
-      }
-
-      for (size_t axis = 0; axis < coordinates.size(); ++axis) {
-        coordinates[axis].push_back(point(axis));
-      }
-    }
+  if (config.extent_trim_fraction == 0.0f) {
+    return computeExtentFromBoxes(frames);
   }
 
-  if (coordinates[0].empty()) {
-    return {};
-  }
-
-  const auto last = coordinates[0].size() - 1;
-  const auto lower_index = static_cast<size_t>(std::floor(config.extent_trim_fraction * last));
-  const auto upper_index =
-      static_cast<size_t>(std::ceil((1.0f - config.extent_trim_fraction) * last));
-  Point lower;
-  Point upper;
-  for (size_t axis = 0; axis < coordinates.size(); ++axis) {
-    auto& values = coordinates[axis];
-    std::nth_element(values.begin(), values.begin() + lower_index, values.end());
-    lower(axis) = values[lower_index];
-    std::nth_element(values.begin(), values.begin() + upper_index, values.end());
-    upper(axis) = values[upper_index];
-  }
-
-  return BoundingBox(upper - lower, (upper + lower) * 0.5f);
+  return computeTrimmedExtent(frames, config.extent_trim_fraction, config.extent_sample_stride);
 }
 
 float MeshObjectExtractor::computeConfidence(const TsdfVoxel&,

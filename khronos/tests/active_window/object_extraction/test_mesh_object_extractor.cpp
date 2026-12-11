@@ -53,6 +53,7 @@ FrameData::Ptr makePlane() {
 TEST(MeshObjectExtractor, TrimmedExtentRejectsSparseDistantMeasurements) {
   InputData input(nullptr);
   input.vertex_map = cv::Mat(1, 26, CV_32FC3);
+
   MeasurementCluster cluster;
   cluster.id = 7;
   int index = 0;
@@ -68,12 +69,16 @@ TEST(MeshObjectExtractor, TrimmedExtentRejectsSparseDistantMeasurements) {
   input.vertex_map.at<InputData::VertexType>(0, index) = {5.0f, 5.0f, 5.0f};
   cluster.pixels.emplace_back(index, 0);
   cluster.bounding_box = BoundingBox(Point(5.2f, 5.2f, 4.0f), Point(2.4f, 2.4f, 3.0f));
+
   auto frame = std::make_shared<FrameData>(input);
   frame->semantic_clusters.push_back(cluster);
+
   MeshObjectExtractor::Config config;
   config.extent_trim_fraction = 0.05f;
   config.extent_sample_stride = 1;
-  const auto extent = MeshObjectExtractor(config).computeExtent({{frame, 7}});
+
+  const auto extent =
+      MeshObjectExtractor(config).computeExtent({{frame, 7, frame->semantic_clusters.at(0)}});
   const Point lower = extent.world_P_center - extent.dimensions * 0.5f;
   const Point upper = extent.world_P_center + extent.dimensions * 0.5f;
   EXPECT_TRUE(lower.isApprox(Point(-0.2f, -0.2f, 1.01f), 1.0e-5f));
@@ -115,18 +120,22 @@ TEST(MeshObjectExtractor, ReconstructsPlanarObservationsWithoutExtentTrimming) {
   ASSERT_TRUE(frame);
   FrameDataBuffer frames({});
   frames.storeData(frame);
+
   Track track;
   track.id = 300;
   track.first_seen = 1;
   track.last_seen = 1;
   track.confidence = 1.0f;
   track.observations.emplace_back(1, 300, -1, "camera");
+
   MeshObjectExtractor::Config config;
+  config.verbosity = 5;
   config.object_reconstruction_resolution = 0.05f;
   config.min_object_volume = 0.001f;
   config.min_object_reconstruction_observations = 1;
   config.only_extract_reconstructed_objects = true;
   config.projective_integrator.default_config.num_threads = 1;
+
   const auto object = MeshObjectExtractor(config).extractObject(track, frames);
   ASSERT_TRUE(object);
   EXPECT_GT(object->mesh.numFaces(), 0u);
