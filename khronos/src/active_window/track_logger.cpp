@@ -42,6 +42,7 @@
 #include <map>
 #include <numeric>
 #include <sstream>
+#include <tuple>
 #include <unordered_set>
 
 #include <config_utilities/config.h>
@@ -55,6 +56,8 @@
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 #include <yaml-cpp/yaml.h>
+
+#include "khronos/active_window/data/frame_data_buffer.h"
 
 namespace khronos {
 namespace {
@@ -247,17 +250,27 @@ void TrackLogger::snapshot(const FrameData& frame, const Tracks& tracks) {
           continue;
         }
 
+        auto& track_evicted = evicted_[track.id];
+        const auto duplicate =
+            std::any_of(track_evicted.begin(), track_evicted.end(), [&](const auto& other) {
+              return other.stamp == stamp && other.sensor == sensor &&
+                     other.cluster_id == observation.semantic_cluster_id;
+            });
+        if (duplicate) {
+          continue;
+        }
+
         auto rendered = render(frame, *cluster);
         EvictedObservation evicted;
         evicted.stamp = stamp;
         evicted.sensor = sensor;
+        evicted.cluster_id = observation.semantic_cluster_id;
         evicted.score = score(*cluster);
         evicted.metadata = std::move(rendered.metadata);
         if (config.save_mask_rle && rendered.bbox) {
           evicted.mask_rle = encodeMaskRle(rendered.mask);
         }
 
-        auto& track_evicted = evicted_[track.id];
         // only encode images if the observation is among the best of the track so far
         size_t num_better = 0;
         for (const auto& other : track_evicted) {
@@ -328,32 +341,38 @@ TrackLogger::EvictedObservations TrackLogger::takeEvicted(const Track& track) {
 }
 
 void TrackLogger::log(const Track& track,
-                      const FrameDataBuffer& frame_data,
                       bool extracted,
-                      EvictedObservations evicted) {
+                      EvictedObservations evicted,
+                      const FrameDataBuffer* frames) {
   if (!thread_) {
     return;
   }
 
   try {
-    std::map<std::pair<TimeStamp, std::string>, size_t> evicted_index;
+    std::map<std::tuple<TimeStamp, std::string, int>, size_t> evicted_index;
     for (size_t i = 0; i < evicted.size(); ++i) {
-      evicted_index.emplace(std::make_pair(evicted[i].stamp, evicted[i].sensor), i);
+      evicted_index.emplace(
+          std::make_tuple(evicted[i].stamp, evicted[i].sensor, evicted[i].cluster_id), i);
     }
 
-    Request request{track, {}, extracted};
+    Request request{track.id, track.absorbed_track_ids, std::nullopt, {}, extracted};
+    if (track.semantics) {
+      request.semantic_label = track.semantics->category_id;
+    }
+
     for (const auto& observation : track.observations) {
       if (observation.semantic_cluster_id == -1) {
         continue;
       }
 
-      const auto frame = frame_data.getData(observation.stamp, observation.sensor);
+      const auto frame = frames ? frames->getData(observation.stamp, observation.sensor) : nullptr;
       if (frame) {
         request.sources.push_back({frame, observation.semantic_cluster_id, std::nullopt});
         continue;
       }
 
-      const auto it = evicted_index.find({observation.stamp, observation.sensor});
+      const auto it = evicted_index.find(
+          {observation.stamp, observation.sensor, observation.semantic_cluster_id});
       if (it != evicted_index.end()) {
         request.sources.push_back(
             {nullptr, observation.semantic_cluster_id, std::move(evicted[it->second])});
@@ -403,7 +422,7 @@ void TrackLogger::spin() {
     try {
       write(request);
     } catch (const std::exception& e) {
-      MLOG_NAMED(WARN, "Failed to write track {}: {}", request.track.id, e.what());
+      MLOG_NAMED(WARN, "Failed to write track {}: {}", request.track_id, e.what());
     }
 
     {
@@ -490,7 +509,6 @@ TrackLogger::Images TrackLogger::encodeImages(const hydra::InputData& input,
 }
 
 void TrackLogger::write(const Request& request) const {
-  const auto& track = request.track;
   struct Candidate {
     const FrameData* frame;  // buffered frame, or
     const MeasurementCluster* cluster;
@@ -540,20 +558,20 @@ void TrackLogger::write(const Request& request) const {
     kept[order[i]] = false;
   }
 
-  const auto track_path = config.log_path / std::to_string(track.id);
+  const auto track_path = config.log_path / std::to_string(request.track_id);
   std::filesystem::create_directories(track_path);
   // readers find every sensor a track references in sensors.yaml
   writeSensors();
 
   Json record{{"version", 1},
               {"robot_id", robot_id_},
-              {"track_id", track.id},
-              {"absorbed_track_ids", track.absorbed_track_ids},
+              {"track_id", request.track_id},
+              {"absorbed_track_ids", request.absorbed_track_ids},
               {"extracted", request.extracted},
               {"semantic_label", nullptr},
               {"observations", Json::array()}};
-  if (track.semantics) {
-    record["semantic_label"] = track.semantics->category_id;
+  if (request.semantic_label) {
+    record["semantic_label"] = *request.semantic_label;
   }
 
   for (size_t k = 0; k < candidates.size(); ++k) {
@@ -575,7 +593,8 @@ void TrackLogger::write(const Request& request) const {
       images = candidate.evicted->images;
       if (kept[k] && !images) {
         // not expected: snapshots keep the images of the track's best observations
-        MLOG_NAMED(WARN, "Track {}: no images for observation {}", track.id, candidate.stamp);
+        MLOG_NAMED(
+            WARN, "Track {}: no images for observation {}", request.track_id, candidate.stamp);
         kept[k] = false;
       }
     }

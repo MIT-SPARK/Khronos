@@ -33,9 +33,6 @@ active_window:
   verbosity: 2
   min_output_separation: 0.4 # s
 
-  frame_data_buffer:
-    max_buffer_size: 300
-    store_every_n_frames: 1
 
   # Map.
   volumetric_map:
@@ -81,6 +78,9 @@ active_window:
 
   dynamic_object_extractor: {type: DynamicTrajectoryExtractor, min_dynamic_displacement: 1}
   object_extractor:
+    frame_data_buffer:
+      max_buffer_size: 300
+      store_every_n_frames: 1
     type: MeshObjectExtractor
     verbosity: 0
     min_object_allocation_confidence: 0.5

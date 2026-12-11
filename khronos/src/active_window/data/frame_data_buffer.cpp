@@ -48,6 +48,7 @@ void declare_config(FrameDataBuffer::Config& config) {
   field(config.max_buffer_size, "max_buffer_size");
   field(config.store_every_n_frames, "store_every_n_frames");
   check(config.max_buffer_size, GT, 0, "max_buffer_size");
+  check(config.store_every_n_frames, GT, 0, "store_every_n_frames");
 }
 
 FrameDataBuffer::FrameDataBuffer(const Config& config) : config(config::checkValid(config)) {}

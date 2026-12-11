@@ -108,7 +108,6 @@ void declare_config(ActiveWindow::Config& config) {
   field(config.extraction_worker, "extraction_worker");
   field(config.track_logger, "track_logger");
   field(config.mesh_integrator, "mesh_integrator");
-  field(config.frame_data_buffer, "frame_data_buffer");
   field(config.khronos_sinks, "khronos_sinks");
   field(config.live_accumulated_bounding_box, "live_accumulated_bounding_box");
 }
@@ -142,8 +141,7 @@ ActiveWindow::ActiveWindow(const Config& config,
                          config.dynamic_object_extractor.create()),
       sinks_(KhronosSink::instantiate(config.khronos_sinks,
                                       context->config.robot,
-                                      context->labelspace())),
-      frame_data_buffer_(config.frame_data_buffer) {
+                                      context->labelspace())) {
   if (!map_window_) {
     MLOG_NAMED(WARN,
                "map_window is required. Set active_window.map_window in "
@@ -204,6 +202,10 @@ hydra::ActiveWindowOutput::Ptr ActiveWindow::spinOnce(const hydra::InputData::Pt
 
   // Create a data package for the given input.
   std::shared_ptr<FrameData> data = createData(input);
+  if (!data) {
+    return nullptr;
+  }
+
   const auto sensor_name = data->input.getSensor().name;
   const auto processor = processors_.get(sensor_name);
   if (!processor) {
@@ -229,7 +231,8 @@ hydra::ActiveWindowOutput::Ptr ActiveWindow::spinOnce(const hydra::InputData::Pt
         pending_retractions_.end(), retracted_ids.begin(), retracted_ids.end());
   }
 
-  extraction_worker_.update(*data, tracks_);
+  extraction_worker_.update(data, tracks_);
+  latest_frame_ = data;
 
   // Update track active status using the active window's VolumetricWindow policy.
   updateTrackingStatus(*data);
@@ -237,19 +240,6 @@ hydra::ActiveWindowOutput::Ptr ActiveWindow::spinOnce(const hydra::InputData::Pt
   // Volumetric reconstruction in active window map.
   updateMap(*processor, *data);
 
-  // Save the frame for later use and free-up memory of frames no longer used.
-  frame_data_buffer_.trimBuffer(tracks_);
-  const auto evicted = frame_data_buffer_.storeData(data);
-  if (evicted && track_logger_->enabled()) {
-    // A track may still reference the dropped frame: keep what the track logger needs of it.
-    Timer snapshot_timer("active_window/track_logger_snapshot", stamp);
-    track_logger_->snapshot(*evicted, tracks_);
-  }
-
-  MLOG(3,
-       "Frame data buffer size: {}, object extraction threads running: {}.",
-       frame_data_buffer_.size(),
-       extraction_worker_.numRunning());
   if (num_frames_processed_ % 10 == 0) {
     MLOG(2,
          "Processed input frame {} ({}). Queues: {} input,  {} frontend.",
@@ -297,14 +287,12 @@ void ActiveWindow::finishMapping() {
     track.is_active = false;
   }
 
-  // Extract objects and wait for them to finish extraction.
-  const auto latest = frame_data_buffer_.getLatestData();
-  if (!latest) {
-    HYDRA_LOG_IF(WARNING, num_frames_processed_ > 0, "Unable to get last frame from buffer!");
-    return;
+  if (!latest_frame_) {
+    return;  // no updates to extract objects from
   }
 
-  auto output = extractOutputData(*latest, false);
+  // Extract objects and wait for them to finish extraction.
+  auto output = extractOutputData(*latest_frame_, false);
   if (output && output_queue_) {
     output_queue_->push(output);
   }
@@ -392,9 +380,7 @@ void ActiveWindow::extractInactiveObjects() {
       continue;
     }
 
-    // NOTE(lschmid) Move the track and copy the frame data buffer to the thread. The buffer will
-    // keep relevant frames alive while the AW updates.
-    extraction_worker_.submit(latest_stamp_, std::move(*it), frame_data_buffer_);
+    extraction_worker_.submit(latest_stamp_, std::move(*it));
     it = tracks_.erase(it);
   }
 }

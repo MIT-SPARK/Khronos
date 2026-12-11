@@ -40,6 +40,7 @@
 #include <config_utilities/config.h>
 #include <config_utilities/factory.h>
 #include <config_utilities/validation.h>
+#include <spatial_hash/grid.h>
 
 #include "khronos/utils/geometry_utils.h"
 
@@ -57,6 +58,12 @@ void declare_config(ExternalTracker::Config& config) {
   using namespace config;
   name("ExternalTracker");
   field(config.min_num_observations, "min_num_observations", "frames");
+  field(config.accumulate_voxels, "accumulate_voxels");
+  field(config.voxel_size, "voxel_size", "m");
+  field(config.min_voxel_hits, "min_voxel_hits");
+  check(config.min_num_observations, GT, 0, "min_num_observations");
+  check(config.voxel_size, GT, 0.0f, "voxel_size");
+  check(config.min_voxel_hits, GE, 1, "min_voxel_hits");
 }
 
 ExternalTracker::ExternalTracker(const Config& config) : config(config::checkValid(config)) {}
@@ -139,6 +146,16 @@ void ExternalTracker::updateTrack(const FrameData& data,
   for (const Pixel& pixel : observation.pixels) {
     const auto& point = data.input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
     track.last_points.emplace_back(point[0], point[1], point[2]);
+  }
+
+  if (config.accumulate_voxels) {
+    const spatial_hash::Grid<GlobalIndex> grid(config.voxel_size);
+    GlobalIndexSet voxels;
+    for (const auto& point : track.last_points) {
+      voxels.insert(grid.toIndex(point));
+    }
+
+    track.accumulateVoxels(voxels, config.voxel_size, processing_stamp_, config.min_voxel_hits);
   }
 }
 

@@ -36,6 +36,7 @@
 #include <hydra/utils/logging.h>
 
 int main(int argc, char** argv) {
+  hydra::logging::setLogLevel("info");
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }

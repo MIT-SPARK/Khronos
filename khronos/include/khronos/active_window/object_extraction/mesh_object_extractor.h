@@ -37,7 +37,6 @@
 
 #pragma once
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <config_utilities/factory.h>
@@ -47,14 +46,14 @@
 #include <hydra/utils/verbosity_config.h>
 
 #include "khronos/active_window/integration/object_integrator.h"
-#include "khronos/active_window/object_extraction/object_extractor.h"
+#include "khronos/active_window/object_extraction/buffered_object_extractor.h"
 
 namespace khronos {
 
 //! An object extractor that performs mesh-based 3D reconstruction of objects to extract.
-class MeshObjectExtractor : public ObjectExtractor {
+class MeshObjectExtractor : public BufferedObjectExtractor {
  public:
-  struct Config : hydra::VerbosityConfig {
+  struct Config : BufferedObjectExtractor::Config, hydra::VerbosityConfig {
     Config() : VerbosityConfig("mesh_objects") {}
 
     // Extract only objects with an existence confidence larger than this value [0, 1].
@@ -86,6 +85,11 @@ class MeshObjectExtractor : public ObjectExtractor {
     // is positive.
     float min_reconstruction_resolution = 0.0f;
 
+    //! Fraction trimmed from each coordinate tail of the observed extent.
+    float extent_trim_fraction = 0.0f;
+    //! Use every Nth segmented pixel when fitting a trimmed extent.
+    int extent_sample_stride = 16;
+
     // If true, don't prune the mesh to only the relevant parts but isntead color it by confidence
     // for debugging.
     bool visualize_classification = false;
@@ -97,12 +101,16 @@ class MeshObjectExtractor : public ObjectExtractor {
     hydra::MeshIntegrator::Config mesh_integrator;
   } const config;
 
+  struct FrameIdPair {
+    FrameData::Ptr frame;
+    int id;
+    const MeasurementCluster& cluster;
+  };
+  using FrameIdPairs = std::vector<FrameIdPair>;
+
   explicit MeshObjectExtractor(const Config& config);
 
   virtual ~MeshObjectExtractor() = default;
-
-  KhronosObjectAttributes::Ptr extractObject(const Track& track,
-                                             const FrameDataBuffer& frame_data) override;
 
   //! Check if a track meets the minimum criteria for object extraction.
   bool trackIsValid(const Track& track) const;
@@ -116,20 +124,21 @@ class MeshObjectExtractor : public ObjectExtractor {
    * @param frame_data The frame data buffer to collect frames from.
    * @returns A list of frames and the corresponding semantic cluster ID.
    */
-  static std::vector<std::pair<FrameData::Ptr, int>> collectSemanticFrames(
-      const Track& track,
-      const FrameDataBuffer& frame_data);
+  static FrameIdPairs collectSemanticFrames(const Track& track, const FrameDataBuffer& frame_data);
 
   /**
-   * @brief Compute tje maximal spatial extent covered by all frames.
-   * @param frames  A list of frames and the corresponding semantic cluster ID to get the extent
-   * for.
+   * @brief Compute the observed reconstruction extent, optionally trimming outliers.
+   * @param frames  A list of frames and corresponding semantic cluster IDs to get the extent for
    */
-  BoundingBox computeExtent(const std::vector<std::pair<FrameData::Ptr, int>>& frames) const;
+  BoundingBox computeExtent(const FrameIdPairs& frames) const;
 
   //! Compute the confidence of a voxel belonging to the object of interest.
   virtual float computeConfidence(const TsdfVoxel& tsdf_voxel,
                                   const hydra::SemanticVoxel& confidence_voxel) const;
+
+ protected:
+  KhronosObjectAttributes::Ptr extractImpl(const Track& track,
+                                           const FrameDataBuffer& frame_data) override;
 
  private:
   hydra::MeshIntegrator mesh_integrator_;

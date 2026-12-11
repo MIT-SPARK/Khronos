@@ -57,6 +57,12 @@ class ExternalTracker : public Tracker {
   struct Config : hydra::VerbosityConfig {
     // Number of times a track has to be observed to be considered existent.
     int min_num_observations = 20;
+    //! Accumulate static geometry while retaining the supplied instance identities.
+    bool accumulate_voxels = false;
+    //! Resolution of accumulated geometry in meters.
+    float voxel_size = 0.1f;
+    //! Observations required to confirm an accumulated voxel.
+    int min_voxel_hits = 1;
   } const config;
 
   // Construction.

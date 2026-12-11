@@ -66,12 +66,12 @@ class ObjectWorkerPool {
 
   struct Request {
     using Ptr = std::shared_ptr<Request>;
-    Request(TimeStamp stamp, const Track& track, const FrameDataBuffer& frame_data);
+    Request(TimeStamp stamp, Track track, ObjectExtractor::Task task);
 
     TimeStamp stamp;
     Track track;
-    FrameDataBuffer frame_data;
-    //! The track's observations in frames the buffer already dropped (for the logger)
+    ObjectExtractor::Task task;
+    //! Retained observation records and selected compressed images for the logger.
     TrackLogger::EvictedObservations evicted;
   };
 
@@ -85,11 +85,9 @@ class ObjectWorkerPool {
   void join();
   size_t numRunning() const;
 
-  void submit(TimeStamp stamp, const Track& track, const FrameDataBuffer& frame_data);
-  KhronosObjectAttributes::Ptr runBlocking(const Track& track,
-                                           const FrameDataBuffer& frame_data) const;
+  void submit(TimeStamp stamp, Track track);
 
-  void update(const FrameData& data, Tracks& tracks) const;
+  void update(const FrameData::Ptr& data, Tracks& tracks);
   KhronosObjectAttributes::Ptr extractDynamic(const Track& track, bool final) const;
   void fill(hydra::LayerUpdate& update);
 

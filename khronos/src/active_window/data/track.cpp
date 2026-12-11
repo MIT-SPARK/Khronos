@@ -95,6 +95,12 @@ std::optional<int> Track::latestInstanceId() const {
 }
 
 void Track::absorb(Track&& other) {
+  if (shape && other.shape) {
+    shape->merge(*other.shape);
+  } else if (other.shape) {
+    shape.emplace(std::move(*other.shape));
+  }
+
   // Provenance and upstream ids of both tracks: after merging the observations, the latest
   // observation of this track may be the other's, which would shadow this track's own latest id.
   absorbed_track_ids.insert(other.id);

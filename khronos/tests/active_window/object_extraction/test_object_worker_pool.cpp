@@ -42,12 +42,15 @@ namespace khronos {
 namespace {
 
 struct SlowExtractor : ObjectExtractor {
-  KhronosObjectAttributes::Ptr extractObject(const Track& track, const FrameDataBuffer&) override {
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    if (track.id % 2) {
-      return nullptr;  // failed extraction -> delete update
-    }
-    return std::make_unique<KhronosObjectAttributes>();
+  Task prepare() override {
+    return [](const Track& track) -> KhronosObjectAttributes::Ptr {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      if (track.id % 2) {
+        return nullptr;
+      }
+
+      return std::make_unique<KhronosObjectAttributes>();
+    };
   }
 };
 
@@ -59,13 +62,12 @@ TEST(ObjectWorkerPool, JoinWaitsForQueuedRequests) {
   ObjectWorkerPool::Config config;
   config.num_workers = 2;
   ObjectWorkerPool pool(config, std::make_unique<SlowExtractor>());
-  const FrameDataBuffer frames(FrameDataBuffer::Config{});
 
   constexpr int num_tracks = 7;
   for (int i = 0; i < num_tracks; ++i) {
     Track track;
     track.id = i;
-    pool.submit(0, track, frames);
+    pool.submit(0, track);
   }
 
   pool.join();
@@ -82,6 +84,23 @@ TEST(ObjectWorkerPool, JoinWaitsForQueuedRequests) {
     num_deleted += deleted ? 1 : 0;
   }
   EXPECT_EQ(num_deleted, 3u);
+}
+
+}  // namespace khronos
+
+namespace khronos {
+
+TEST(ObjectWorkerPool, DisabledExtractionRetractsTheRetiredLiveTrack) {
+  ObjectWorkerPool pool({}, nullptr);
+  Track track{};
+  track.id = 3;
+  pool.submit(0, track);
+  pool.join();
+  hydra::LayerUpdate update(2);
+  pool.fill(update);
+  ASSERT_EQ(update.updates.size(), 1u);
+  EXPECT_EQ(update.updates.front().track_id, 3u);
+  EXPECT_EQ(update.updates.front().update_type, hydra::NodeUpdate::UpdateType::Delete);
 }
 
 }  // namespace khronos

@@ -167,8 +167,9 @@ using namespace std::chrono_literals;
 using hydra::Camera;
 
 void declare_config(ExternalObjectExtractor::Config& config) {
-  config::base<hydra::VerbosityConfig>(config);
   using namespace config;
+  base<hydra::VerbosityConfig>(config);
+  base<BufferedObjectExtractor::Config>(config);
   name("ExternalObjectExtractor::Config");
   field(config.min_object_allocation_confidence, "min_object_allocation_confidence");
   field(config.min_cluster_size, "min_cluster_size");
@@ -187,11 +188,12 @@ void declare_config(ExternalObjectExtractor::Config& config) {
 }
 
 ExternalObjectExtractor::ExternalObjectExtractor(Config& config)
-    : config(config::checkValid(config)),
+    : BufferedObjectExtractor(config),
+      config(config::checkValid(config)),
       nh_(ianvs::NodeHandle::this_node("~")),
       client_(nh_.create_client<InferenceSrv>("detect_object")) {}
 
-auto ExternalObjectExtractor::extractObject(const Track& track, const FrameDataBuffer& buffer)
+auto ExternalObjectExtractor::extractImpl(const Track& track, const FrameDataBuffer& buffer)
     -> KhronosObjectAttributes::Ptr {
   if (track.confidence <= config.min_object_allocation_confidence) {
     return nullptr;

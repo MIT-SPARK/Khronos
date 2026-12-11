@@ -45,6 +45,7 @@ add_library(${PROJECT_NAME}
         src/active_window/change_detection/active_window_change_detector.cpp
         src/active_window/change_detection/change_detection_controller.cpp
         src/active_window/change_detection/transformation_getter.cpp
+        src/active_window/data/accumulated_shape.cpp
         src/active_window/data/frame_data_buffer.cpp
         src/active_window/data/track.cpp
         src/active_window/integration/object_integrator.cpp
@@ -53,6 +54,7 @@ add_library(${PROJECT_NAME}
         src/active_window/object_detection/connected_semantics.cpp
         src/active_window/object_detection/instance_forwarding.cpp
         src/active_window/object_extraction/accumulated_object_extractor.cpp
+        src/active_window/object_extraction/buffered_object_extractor.cpp
         src/active_window/object_extraction/dynamic_trajectory_extractor.cpp
         src/active_window/object_extraction/mesh_object_extractor.cpp
         src/active_window/object_extraction/object_worker_pool.cpp

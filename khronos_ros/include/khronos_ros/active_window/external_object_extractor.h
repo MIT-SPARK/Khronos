@@ -6,7 +6,7 @@
 #include <hydra/input/camera.h>
 #include <hydra/utils/verbosity_config.h>
 #include <ianvs/node_handle.h>
-#include <khronos/active_window/object_extraction/object_extractor.h>
+#include <khronos/active_window/object_extraction/buffered_object_extractor.h>
 #include <khronos_msgs/srv/extract_implicit_object.hpp>
 #include <spark_dsg/node_attributes.h>
 
@@ -14,12 +14,12 @@ namespace khronos {
 
 using spark_dsg::KhronosObjectAttributes;
 
-class ExternalObjectExtractor : public ObjectExtractor {
+class ExternalObjectExtractor : public BufferedObjectExtractor {
  public:
   using InferenceSrv = khronos_msgs::srv::ExtractImplicitObject;
   using Frames = std::vector<const FrameData*>;
 
-  struct Config : hydra::VerbosityConfig {
+  struct Config : BufferedObjectExtractor::Config, hydra::VerbosityConfig {
     //! Minimum track confidence to run external shape extractor
     float min_object_allocation_confidence = 0.5f;
     //! Minimum points required for a cluster
@@ -49,10 +49,10 @@ class ExternalObjectExtractor : public ObjectExtractor {
   explicit ExternalObjectExtractor(Config& config);
   virtual ~ExternalObjectExtractor() = default;
 
-  virtual KhronosObjectAttributes::Ptr extractObject(const Track& track,
-                                                     const FrameDataBuffer& buffer);
-
  protected:
+  KhronosObjectAttributes::Ptr extractImpl(const Track& track,
+                                           const FrameDataBuffer& buffer) override;
+
   struct InstanceResult {
     double volume = 0;
     int cluster_id = -1;

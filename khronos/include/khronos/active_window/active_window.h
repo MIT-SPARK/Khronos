@@ -51,7 +51,6 @@
 #include <hydra/utils/verbosity_config.h>
 
 #include "khronos/active_window/data/frame_data.h"
-#include "khronos/active_window/data/frame_data_buffer.h"
 #include "khronos/active_window/data/reconstruction_types.h"
 #include "khronos/active_window/integration/tracking_integrator.h"
 #include "khronos/active_window/motion_detection/motion_detector.h"
@@ -102,7 +101,6 @@ class ActiveWindow : public hydra::ActiveWindowModule {
     //! Logs the observations of tracks handed to object extraction (off by default)
     TrackLogger::Config track_logger;
     hydra::MeshIntegrator::Config mesh_integrator;
-    FrameDataBuffer::Config frame_data_buffer;
     std::vector<KhronosSink::Factory> khronos_sinks;
 
     //! Minimum confidence before object is forwarded to graph builder
@@ -193,9 +191,8 @@ class ActiveWindow : public hydra::ActiveWindowModule {
   KhronosSink::List sinks_;
 
   // Internal processing.
-  // Keep frames in buffer for later extraction of objects.
   Tracks tracks_;
-  FrameDataBuffer frame_data_buffer_;
+  FrameData::Ptr latest_frame_;
 
   // Variables.
   TimeStamp latest_stamp_;
