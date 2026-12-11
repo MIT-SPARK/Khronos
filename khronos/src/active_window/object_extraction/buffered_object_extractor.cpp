@@ -60,8 +60,4 @@ BufferedObjectExtractor::Task BufferedObjectExtractor::prepare() {
   return [this, frames = frames_](const Track& track) { return extractImpl(track, frames); };
 }
 
-KhronosObjectAttributes::Ptr BufferedObjectExtractor::extractObject(const Track& track) {
-  return extractImpl(track, frames_);
-}
-
 }  // namespace khronos

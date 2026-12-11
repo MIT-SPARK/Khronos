@@ -176,7 +176,7 @@ void declare_config(AccumulatedObjectExtractor::Config& config) {
 AccumulatedObjectExtractor::AccumulatedObjectExtractor(const Config& config)
     : config(config::checkValid(config)) {}
 
-void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, Tracks& tracks) {
+void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, const Tracks& tracks) {
   const AccumulatedShape::Frame frame{data->input.timestamp_ns, data->input.getSensor().name};
   for (auto& track : tracks) {
     if (track.is_dynamic) {

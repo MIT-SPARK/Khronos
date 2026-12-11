@@ -145,8 +145,8 @@ struct Track {
   std::optional<SemanticClusterInfo> semantics;
   size_t num_features = 0;
 
-  //! Shape evidence owned by the static extractor, separate from association voxels.
-  std::optional<AccumulatedShape> shape;
+  //! Accumulated shape information
+  mutable std::optional<AccumulatedShape> shape;
 
   //! Dynamic measurements retained independently of RGB-D history.
   std::vector<TrajectorySample> trajectory;

@@ -18,9 +18,6 @@ class BufferedObjectExtractor : public ObjectExtractor {
 
   Task prepare() override;
 
-  //! Non-threadsafe version of extraction (use `prepare() in multi-threaded context)
-  virtual KhronosObjectAttributes::Ptr extractObject(const Track& track) override;
-
  protected:
   virtual KhronosObjectAttributes::Ptr extractImpl(const Track& track,
                                                    const FrameDataBuffer& frames) = 0;

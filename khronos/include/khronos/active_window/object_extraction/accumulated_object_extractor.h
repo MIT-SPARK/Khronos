@@ -81,7 +81,7 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
 
   virtual ~AccumulatedObjectExtractor() = default;
 
-  void update(const FrameData::Ptr& data, Tracks& tracks) override;
+  void update(const FrameData::Ptr& data, const Tracks& tracks) override;
 
   Task prepare() override {
     return [this](const Track& track) { return extractObject(track); };
