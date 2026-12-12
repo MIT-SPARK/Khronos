@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include <boost/container_hash/hash.hpp>
 #include <config_utilities/config.h>
 #include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
@@ -12,23 +13,6 @@
 
 namespace khronos {
 namespace {
-
-uint64_t sampleSeed(const AccumulatedShape::Frame& frame) {
-  uint64_t value = 14695981039346656037ULL;
-  for (const auto ch : frame.second) {
-    value = (value ^ static_cast<unsigned char>(ch)) * 1099511628211ULL;
-  }
-
-  value ^= frame.first + 0x9e3779b97f4a7c15ULL + (value << 6) + (value >> 2);
-  return value;
-}
-
-uint64_t samplePriority(uint64_t value, size_t pixel) {
-  value ^= pixel + 0x9e3779b97f4a7c15ULL + (value << 6) + (value >> 2);
-  value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
-  value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
-  return value ^ (value >> 31);
-}
 
 void limitSamples(std::vector<AccumulatedShape::Sample>& samples, size_t limit) {
   std::sort(samples.begin(), samples.end());
@@ -116,7 +100,7 @@ void AccumulatedShape::add(const Frame& frame,
 
   const spatial_hash::Grid<GlobalIndex> grid(config_.voxel_size);
   spatial_hash::IndexHashMap<VoxelUpdate> touched;
-  const auto seed = sampleSeed(frame);
+  const auto seed = boost::hash_value(frame);
   for (const auto& [pixel, point] : points) {
     if (!point.allFinite()) {
       continue;
@@ -140,12 +124,9 @@ void AccumulatedShape::add(const Frame& frame,
     ++entry->second.pixels;
     auto& voxel = *entry->second.voxel;
     if (config_.representation == Representation::kSamples) {
-      retainSample(voxel.samples,
-                   frame,
-                   pixel,
-                   point,
-                   samplePriority(seed, pixel),
-                   config_.max_points_per_voxel);
+      auto priority = seed;
+      boost::hash_combine(priority, pixel);
+      retainSample(voxel.samples, frame, pixel, point, priority, config_.max_points_per_voxel);
     } else if (config_.representation == Representation::kSubcells) {
       const auto fine = spatial_hash::indexFromPoint<GlobalIndex>(point, 2.0f / config_.voxel_size);
       const GlobalIndex local = fine - 2 * index;

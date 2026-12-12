@@ -15,6 +15,7 @@
   <license>BSD</license>
 
   <buildtool_depend>cmake</buildtool_depend>
+  <build_depend>libboost-dev</build_depend>
   <depend>eigen</depend>
   <depend>pose_graph_tools</depend>
   <depend>config_utilities</depend>

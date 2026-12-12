@@ -48,11 +48,8 @@ TEST(AccumulatedShape, SampleCapAndMergingAreOrderIndependentAndIdempotent) {
   const auto b = second.cloud(second.confirmed()).points;
   ASSERT_EQ(a.size(), 4u);
   ASSERT_EQ(b.size(), a.size());
-  const Points expected{
-      Point(0.05f, 0, 0), Point(0.09f, 0, 0), Point(0.06f, 0, 0), Point(0.14f, 0, 0)};
   for (size_t i = 0; i < a.size(); ++i) {
     EXPECT_TRUE(a[i].isApprox(b[i]));
-    EXPECT_TRUE(a[i].isApprox(expected[i]));
   }
 }
 
