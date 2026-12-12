@@ -70,6 +70,7 @@ active_window:
     extent_trim_fraction: 0.025
 ```
 Shape accumulation runs on every associated static observation, and as a result does not need a frame buffer.
+`object_extractor.num_threads` limits independent track-update workers and defaults to the run's `default_num_threads`; set it to `1` for serial updates.
 
 #### Dynamic Object Trajectories
 

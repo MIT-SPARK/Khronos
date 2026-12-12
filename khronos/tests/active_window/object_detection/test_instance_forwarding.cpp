@@ -165,7 +165,7 @@ TEST(InstanceForwarding, ZeroIndexedInstance) {
   detector.processInput(map, data);
   ASSERT_EQ(data.semantic_clusters.size(), 1u);
   const auto& cluster = data.semantic_clusters[0];
-  Pixels expected{{0, 0}, {0, 1}, {0, 2}, {1, 0}, {1, 1}, {1, 2}};
+  Pixels expected{{0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 2}, {1, 2}};
   EXPECT_EQ(cluster.pixels, expected);
   EXPECT_EQ(cluster.semantics, std::nullopt);
 }
@@ -208,7 +208,7 @@ TEST(InstanceForwarding, PartialRange) {
   detector.processInput(map, data);
   ASSERT_EQ(data.semantic_clusters.size(), 1u);
   const auto& cluster = data.semantic_clusters[0];
-  Pixels expected{{0, 0}, {0, 1}, {1, 0}, {1, 2}};
+  Pixels expected{{0, 0}, {1, 0}, {0, 1}, {1, 2}};
   EXPECT_EQ(cluster.pixels, expected);
   EXPECT_EQ(cluster.semantics, std::nullopt);
 }
@@ -233,7 +233,7 @@ TEST(InstanceForwarding, NonFiniteRange) {
   detector.processInput(map, data);
   ASSERT_EQ(data.semantic_clusters.size(), 1u);
   const auto& cluster = data.semantic_clusters[0];
-  Pixels expected{{0, 0}, {0, 1}, {1, 0}, {1, 2}};
+  Pixels expected{{0, 0}, {1, 0}, {0, 1}, {1, 2}};
   EXPECT_EQ(cluster.pixels, expected);
 }
 
@@ -259,10 +259,37 @@ TEST(InstanceForwarding, ClosedSetLabels) {
   detector.processInput(map, data);
   ASSERT_EQ(data.semantic_clusters.size(), 1u);
   const auto& cluster = data.semantic_clusters[0];
-  Pixels expected{{0, 0}, {0, 1}, {1, 0}, {1, 2}};
+  Pixels expected{{0, 0}, {1, 0}, {0, 1}, {1, 2}};
   EXPECT_EQ(cluster.pixels, expected);
   const SemanticClusterInfo expected_semantics{2};
   EXPECT_EQ(cluster.semantics, expected_semantics);
+}
+
+TEST(InstanceForwarding, MixedCategoriesUseFirstRasterPixel) {
+  InstanceForwarding::Config config;
+  CategoryFilter::Config filter_config;
+  filter_config.invalid = {5};
+  config.instance_filter = filter_config;
+  InstanceForwarding detector(config);
+  hydra::VolumetricMap map(hydra::VolumetricMap::Config{});
+  hydra::InputData input{nullptr};
+  input.instance_image = cv::Mat::zeros(2, 3, CV_16S);
+  input.label_image = cv::Mat(2, 3, CV_32S, cv::Scalar(5));
+  input.range_image = cv::Mat(2, 3, CV_32FC1, 1.0f);
+  input.instance_image.at<InputData::InstanceType>(1, 0) = 7;
+  input.instance_image.at<InputData::InstanceType>(0, 1) = 7;
+  input.instance_image.at<InputData::InstanceType>(0, 2) = 7;
+  input.label_image.at<InputData::LabelType>(0, 1) = 3;
+  FrameData data{input};
+  data.object_image = cv::Mat::zeros(2, 3, CV_32S);
+
+  detector.processInput(map, data);
+  ASSERT_EQ(data.semantic_clusters.size(), 1u);
+  const auto& cluster = data.semantic_clusters.front();
+  EXPECT_EQ(cluster.id, 7);
+  const Pixels expected{{1, 0}, {2, 0}, {0, 1}};
+  EXPECT_EQ(cluster.pixels, expected);
+  EXPECT_EQ(cluster.semantics, SemanticClusterInfo{3});
 }
 
 TEST(InstanceForwarding, OpenSetFeatures) {
@@ -289,7 +316,7 @@ TEST(InstanceForwarding, OpenSetFeatures) {
 
   {  // first instance has no feature
     const auto& cluster = data.semantic_clusters[0];
-    Pixels expected{{0, 1}, {1, 0}, {1, 2}};
+    Pixels expected{{1, 0}, {0, 1}, {1, 2}};
     EXPECT_EQ(cluster.pixels, expected);
     EXPECT_EQ(cluster.semantics, std::nullopt);
   }
@@ -384,7 +411,7 @@ TEST(InstanceForwarding, OutlierFilterDropsSpatialOutliers) {
 
   ASSERT_EQ(data.semantic_clusters.size(), 1u);
   const auto& cluster = data.semantic_clusters[0];
-  const Pixels expected{{0, 0}, {0, 1}, {1, 0}, {1, 1}};
+  const Pixels expected{{0, 0}, {1, 0}, {0, 1}, {1, 1}};
   EXPECT_EQ(cluster.pixels, expected);
 
   // The object image must only carry the surviving (inlier) pixels.

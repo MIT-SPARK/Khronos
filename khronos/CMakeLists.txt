@@ -20,6 +20,7 @@ find_package(spark_dsg REQUIRED)
 find_package(kimera_pgmo REQUIRED)
 find_package(hydra REQUIRED)
 find_package(small_gicp REQUIRED)
+find_package(Boost REQUIRED)
 
 include(GNUInstallDirs)
 
@@ -99,7 +100,7 @@ ${PROJECT_NAME}
         ${kimera_pgmo_LIBRARIES}
         ${hydra_LIBRARIES}
         ${PROJECT_NAME}_registration
-        PRIVATE ${tf2_eigen_LIBRARIES}
+        PRIVATE ${tf2_eigen_LIBRARIES} Boost::headers
 )
 set_property(TARGET ${PROJECT_NAME} PROPERTY POSITION_INDEPENDENT_CODE ON)
 add_library(khronos::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
