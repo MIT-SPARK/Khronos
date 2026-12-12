@@ -146,6 +146,8 @@ void TrackingIntegrator::updateBlockTracking(const FrameData* data,
               "VolumetricWindow before updateBlocks.",
               config.get_log_prefix());
   }
+
+  using WindowState = hydra::VolumetricWindow::State;
   const float tsdf_threshold = config.tsdf_occupancy_threshold < 0
                                    ? config.tsdf_occupancy_threshold * -map->config.voxel_size
                                    : config.tsdf_occupancy_threshold;
@@ -156,6 +158,7 @@ void TrackingIntegrator::updateBlockTracking(const FrameData* data,
     if (!tsdf_block) {
       continue;
     }
+
     tsdf_block->tracking_updated = false;
     TrackingBlock::Ptr tracking_block = map->getTrackingLayer()->getBlockPtr(block_index);
     if (!tracking_block) {
@@ -164,19 +167,28 @@ void TrackingIntegrator::updateBlockTracking(const FrameData* data,
 
     // Update all voxels.
     bool contains_active_data = false;
-    const uint64_t timestamp_ns = data->input.timestamp_ns;
-    const Eigen::Isometry3d world_T_body = data->input.world_T_body;
-    for (size_t linear_index = 0; linear_index < tracking_block->numVoxels(); ++linear_index) {
-      TsdfVoxel& tsdf_voxel = tsdf_block->getVoxel(linear_index);
-      TrackingVoxel& tracking_voxel = tracking_block->getVoxel(linear_index);
-      updateLastOccupied(tsdf_voxel, tracking_voxel, timestamp_ns, tsdf_threshold);
-      const Eigen::Vector3d voxel_pos = tsdf_block->getVoxelPosition(linear_index).cast<double>();
-      const bool was_active = tracking_voxel.active;
-      tracking_voxel.active =
-          window_->inBounds(timestamp_ns, world_T_body, tracking_voxel.last_observed, voxel_pos);
+    const auto stamp = data->input.timestamp_ns;
+    const auto& pose = data->input.world_T_body;
+    const auto num_voxels = tracking_block->numVoxels();
+    const Eigen::Vector3d lower = tsdf_block->getVoxelPosition(0).cast<double>();
+    const Eigen::Vector3d upper = tsdf_block->getVoxelPosition(num_voxels - 1).cast<double>();
+    const auto bounds = window_->classifyBounds(stamp, pose, lower, upper);
+    for (size_t i = 0; i < num_voxels; ++i) {
+      auto& tsdf_voxel = tsdf_block->getVoxel(i);
+      auto& tracking_voxel = tracking_block->getVoxel(i);
+      updateLastOccupied(tsdf_voxel, tracking_voxel, stamp, tsdf_threshold);
+      const auto was_active = tracking_voxel.active;
+      tracking_voxel.active = bounds == WindowState::ALL_IN;
+      if (bounds != WindowState::ALL_IN && bounds != WindowState::ALL_OUT) {
+        const Eigen::Vector3d position = tsdf_block->getVoxelPosition(i).cast<double>();
+        tracking_voxel.active =
+            window_->inBounds(stamp, pose, tracking_voxel.last_observed, position);
+      }
+
       if (was_active && !tracking_voxel.active) {
         tracking_voxel.to_remove = true;
       }
+
       if (tracking_voxel.active) {
         contains_active_data = true;
       }

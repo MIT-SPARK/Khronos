@@ -182,42 +182,49 @@ InstanceForwarding::InstanceForwarding(const Config& config, const hydra::Labels
       instance_filter_(config.instance_filter.create(labelspace)) {}
 
 void InstanceForwarding::processInput(const VolumetricMap& /* map */, FrameData& data) {
-  processing_stamp_ = data.input.timestamp_ns;
-  Timer timer("object_detection/all", processing_stamp_);
-
+  Timer timer("object_detection/all", data.input.timestamp_ns);
   extractSemanticClusters(data);
 }
 
 void InstanceForwarding::extractSemanticClusters(FrameData& data) {
   // Extract clusters
   std::unordered_map<FrameData::ObjectImageType, Pixels> clusters;
-  for (int u = 0; u < data.input.instance_image.cols; u++) {
-    for (int v = 0; v < data.input.instance_image.rows; v++) {
-      const auto id = data.input.instance_image.at<InputData::InstanceType>(v, u);
+  Pixels* last_pixels = nullptr;
+  InputData::InstanceType last_id = 0;
+  for (int v = 0; v < data.input.instance_image.rows; ++v) {
+    const auto instances = data.input.instance_image.ptr<InputData::InstanceType>(v);
+    const auto ranges = data.input.range_image.ptr<InputData::RangeType>(v);
+    for (int u = 0; u < data.input.instance_image.cols; ++u) {
+      const auto id = instances[u];
       if (config.zero_is_unlabeled && id == 0) {
         continue;
       }
 
-      const auto range = data.input.range_image.at<InputData::RangeType>(v, u);
+      const auto range = ranges[u];
       if (!std::isfinite(range) || range < config.min_range ||
           (config.max_range > 0.f && range > config.max_range)) {
         continue;
       }
 
-      clusters[id].emplace_back(u, v);
+      if (!last_pixels || id != last_id) {
+        last_pixels = &clusters[id];
+        last_id = id;
+      }
+
+      last_pixels->emplace_back(u, v);
     }
   }
 
   // Filter clusters and populate object image
-  for (const auto& [id, cluster_pixels] : clusters) {
-    const auto curr_num_pixels = static_cast<int>(cluster_pixels.size());
-    if (curr_num_pixels < config.min_cluster_size ||
-        (config.max_cluster_size > 0 && curr_num_pixels > config.max_cluster_size)) {
+  for (auto& [id, pixels] : clusters) {
+    const auto num_pixels = static_cast<int>(pixels.size());
+    if (num_pixels < config.min_cluster_size ||
+        (config.max_cluster_size > 0 && num_pixels > config.max_cluster_size)) {
       continue;
     }
 
     if (filter_by_volume_) {
-      const auto bbox = BoundingBox(utils::VertexMapAdaptor(cluster_pixels, data.input.vertex_map));
+      const auto bbox = BoundingBox(utils::VertexMapAdaptor(pixels, data.input.vertex_map));
       const auto volume = bbox.volume();
       if (volume < config.min_object_volume ||
           (config.max_object_volume > 0.0 && volume > config.max_object_volume)) {
@@ -225,16 +232,10 @@ void InstanceForwarding::extractSemanticClusters(FrameData& data) {
       }
     }
 
-    if (instance_filter_ && !instance_filter_->valid(data, id, cluster_pixels)) {
+    if (instance_filter_ && !instance_filter_->valid(data, id, pixels)) {
       continue;
     }
 
-    // Copy so the spatial outlier filter below can prune pixels before they are used to paint the
-    // object image, extract semantics, or form the measurement cluster.
-    Pixels pixels(cluster_pixels.begin(), cluster_pixels.end());
-
-    // Filter spatial outliers out of the cluster via DBSCAN over its 3D points, keeping only the
-    // largest density-connected cluster.
     if (config.outlier_filter_enabled) {
       Points points;
       points.reserve(pixels.size());
@@ -242,21 +243,22 @@ void InstanceForwarding::extractSemanticClusters(FrameData& data) {
         const auto& vertex = data.input.vertex_map.at<InputData::VertexType>(pixel.v, pixel.u);
         points.emplace_back(vertex[0], vertex[1], vertex[2]);
       }
+
       const auto inlier_indices = utils::largestDbscanCluster(
           points, config.outlier_filter_eps, config.outlier_filter_min_points);
       if (inlier_indices.empty()) {
         continue;
       }
+
       Pixels filtered_pixels;
       filtered_pixels.reserve(inlier_indices.size());
       for (const size_t idx : inlier_indices) {
         filtered_pixels.push_back(pixels[idx]);
       }
+
       pixels = std::move(filtered_pixels);
     }
 
-    // Technically we could fill the object image during extraction and not worry about filtered
-    // instances but this is probably better
     for (const auto& [u, v] : pixels) {
       data.object_image.at<FrameData::ObjectImageType>(v, u) = id;
     }

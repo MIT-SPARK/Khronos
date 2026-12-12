@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <tuple>
 
+#include <boost/container_hash/hash.hpp>
 #include <config_utilities/config.h>
 #include <config_utilities/types/enum.h>
 #include <config_utilities/validation.h>
@@ -12,19 +13,6 @@
 
 namespace khronos {
 namespace {
-
-uint64_t samplePriority(const AccumulatedShape::Frame& frame, size_t pixel) {
-  uint64_t value = 14695981039346656037ULL;
-  for (const auto ch : frame.second) {
-    value = (value ^ static_cast<unsigned char>(ch)) * 1099511628211ULL;
-  }
-
-  value ^= frame.first + 0x9e3779b97f4a7c15ULL + (value << 6) + (value >> 2);
-  value ^= pixel + 0x9e3779b97f4a7c15ULL + (value << 6) + (value >> 2);
-  value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
-  value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
-  return value ^ (value >> 31);
-}
 
 void limitSamples(std::vector<AccumulatedShape::Sample>& samples, size_t limit) {
   std::sort(samples.begin(), samples.end());
@@ -37,6 +25,76 @@ void limitSamples(std::vector<AccumulatedShape::Sample>& samples, size_t limit) 
   if (samples.size() > limit) {
     samples.resize(limit);
   }
+}
+
+void retainSample(std::vector<AccumulatedShape::Sample>& samples,
+                  const AccumulatedShape::Frame& frame,
+                  size_t pixel,
+                  const Point& point,
+                  uint64_t priority,
+                  size_t limit) {
+  if (samples.size() == limit && priority > samples.back().priority) {
+    return;
+  }
+
+  AccumulatedShape::Sample sample{priority, frame, pixel, point};
+  const auto position = std::lower_bound(samples.begin(), samples.end(), sample);
+  if (position != samples.end() && position->frame == frame && position->pixel == pixel) {
+    return;
+  }
+
+  samples.insert(position, std::move(sample));
+  if (samples.size() > limit) {
+    samples.pop_back();
+  }
+}
+
+void recordObservation(AccumulatedShape::Voxel& voxel, size_t frame, size_t pixels) {
+  if (voxel.observations.empty() || voxel.observations.back().first < frame) {
+    voxel.observations.emplace_back(frame, pixels);
+    voxel.pixel_support += pixels;
+    return;
+  }
+
+  const auto position =
+      std::lower_bound(voxel.observations.begin(),
+                       voxel.observations.end(),
+                       frame,
+                       [](const auto& observation, size_t key) { return observation.first < key; });
+  if (position != voxel.observations.end() && position->first == frame) {
+    const auto combined = std::max(position->second, pixels);
+    voxel.pixel_support += combined - position->second;
+    position->second = combined;
+    return;
+  }
+
+  voxel.observations.insert(position, {frame, pixels});
+  voxel.pixel_support += pixels;
+}
+
+void recordVisibility(AccumulatedShape::Voxel& voxel, size_t frame, bool positive) {
+  if (voxel.visibility.empty() || voxel.visibility.back().first < frame) {
+    voxel.visibility.emplace_back(frame, positive);
+    voxel.positive_visibility += positive;
+    return;
+  }
+
+  const auto position =
+      std::lower_bound(voxel.visibility.begin(),
+                       voxel.visibility.end(),
+                       frame,
+                       [](const auto& observation, size_t key) { return observation.first < key; });
+  if (position != voxel.visibility.end() && position->first == frame) {
+    if (positive && !position->second) {
+      position->second = true;
+      ++voxel.positive_visibility;
+    }
+
+    return;
+  }
+
+  voxel.visibility.insert(position, {frame, positive});
+  voxel.positive_visibility += positive;
 }
 
 }  // namespace
@@ -81,27 +139,68 @@ bool AccumulatedShape::Sample::operator<(const Sample& other) const {
   return std::tie(priority, frame, pixel) < std::tie(other.priority, other.frame, other.pixel);
 }
 
+size_t AccumulatedShape::frameId(const Frame& frame) {
+  return frames_.try_emplace(frame, frames_.size()).first->second;
+}
+
+size_t AccumulatedShape::voxelIndex(const GlobalIndex& index) {
+  const auto [location, created] = voxel_indices_.try_emplace(index, voxels_.size());
+  if (created) {
+    try {
+      voxels_.emplace_back(index, Voxel{});
+    } catch (...) {
+      voxel_indices_.erase(location);
+      throw;
+    }
+  }
+
+  return location->second;
+}
+
 void AccumulatedShape::add(const Frame& frame,
                            const std::vector<std::pair<size_t, Point>>& points) {
   const spatial_hash::Grid<GlobalIndex> grid(config_.voxel_size);
-  spatial_hash::IndexHashMap<size_t> touched;
+  batch_pixels_.assign(voxels_.size(), 0);
+  touched_.clear();
+  touched_.reserve(std::min(points.size(), voxels_.size()));
+  std::optional<std::pair<GlobalIndex, size_t>> previous;
+  const auto seed = boost::hash_value(frame);
+  const auto frame_id = frameId(frame);
   for (const auto& [pixel, point] : points) {
     if (!point.allFinite()) {
       continue;
     }
 
     const auto index = grid.toIndex(point);
-    auto& voxel = voxels_[index];
-    if (voxel.observations.count(frame)) {
-      continue;
+    if (!previous || index != previous->first) {
+      previous.emplace(index, voxelIndex(index));
+      if (batch_pixels_.size() < voxels_.size()) {
+        batch_pixels_.resize(voxels_.size(), 0);
+      }
     }
 
-    ++touched[index];
-    if (config_.representation == Representation::kSamples) {
-      voxel.samples.push_back({samplePriority(frame, pixel), frame, pixel, point});
-      if (voxel.samples.size() > 2 * static_cast<size_t>(config_.max_points_per_voxel)) {
-        limitSamples(voxel.samples, config_.max_points_per_voxel);
+    const auto location = previous->second;
+    auto& voxel = voxels_[location].second;
+    if (!batch_pixels_[location]) {
+      if (!voxel.observations.empty() && frame_id <= voxel.observations.back().first) {
+        const auto position = std::lower_bound(
+            voxel.observations.begin(),
+            voxel.observations.end(),
+            frame_id,
+            [](const auto& observation, size_t key) { return observation.first < key; });
+        if (position != voxel.observations.end() && position->first == frame_id) {
+          continue;
+        }
       }
+
+      touched_.push_back(location);
+    }
+
+    ++batch_pixels_[location];
+    if (config_.representation == Representation::kSamples) {
+      auto priority = seed;
+      boost::hash_combine(priority, pixel);
+      retainSample(voxel.samples, frame, pixel, point, priority, config_.max_points_per_voxel);
     } else if (config_.representation == Representation::kSubcells) {
       const auto fine = spatial_hash::indexFromPoint<GlobalIndex>(point, 2.0f / config_.voxel_size);
       const GlobalIndex local = fine - 2 * index;
@@ -116,14 +215,12 @@ void AccumulatedShape::add(const Frame& frame,
     }
   }
 
-  for (const auto& [index, count] : touched) {
-    auto& voxel = voxels_.at(index);
-    voxel.observations.emplace(frame, count);
+  for (const auto location : touched_) {
+    auto& voxel = voxels_[location].second;
+    recordObservation(voxel, frame_id, batch_pixels_[location]);
     if (config_.projective_consistency) {
-      voxel.visibility[frame] = true;
+      recordVisibility(voxel, frame_id, true);
     }
-
-    limitSamples(voxel.samples, config_.max_points_per_voxel);
   }
 }
 
@@ -141,14 +238,21 @@ void AccumulatedShape::merge(const AccumulatedShape& other) {
     throw std::invalid_argument("Cannot merge incompatible accumulated shapes");
   }
 
+  // Frame IDs are local to each shape; resolve source keys before merging histories.
+  std::vector<size_t> frames(other.frames_.size());
+  for (const auto& [frame, id] : other.frames_) {
+    frames[id] = frameId(frame);
+  }
+
   for (const auto& [index, source] : other.voxels_) {
-    auto& target = voxels_[index];
+    const auto location = voxelIndex(index);
+    auto& target = voxels_[location].second;
     for (const auto& [frame, count] : source.observations) {
-      target.observations[frame] = std::max(target.observations[frame], count);
+      recordObservation(target, frames[frame], count);
     }
 
     for (const auto& [frame, positive] : source.visibility) {
-      target.visibility[frame] = target.visibility[frame] || positive;
+      recordVisibility(target, frames[frame], positive);
     }
 
     target.samples.insert(target.samples.end(), source.samples.begin(), source.samples.end());
@@ -176,14 +280,31 @@ void AccumulatedShape::updateVisibility(
     return;
   }
 
+  const auto frame_id = frameId(frame);
   for (auto& [index, voxel] : voxels_) {
-    if (voxel.visibility.count(frame)) {
-      continue;
+    auto position = voxel.visibility.end();
+    if (!voxel.visibility.empty()) {
+      const auto latest = voxel.visibility.back().first;
+      if (latest == frame_id) {
+        continue;
+      }
+
+      if (frame_id < latest) {
+        position = std::lower_bound(
+            voxel.visibility.begin(),
+            voxel.visibility.end(),
+            frame_id,
+            [](const auto& observation, size_t key) { return observation.first < key; });
+        if (position != voxel.visibility.end() && position->first == frame_id) {
+          continue;
+        }
+      }
     }
 
     const auto result = classify(spatial_hash::centerPointFromIndex(index, config_.voxel_size));
     if (result) {
-      voxel.visibility.emplace(frame, *result);
+      voxel.visibility.insert(position, {frame_id, *result});
+      voxel.positive_visibility += *result;
     }
   }
 }
@@ -196,11 +317,9 @@ GlobalIndexSet AccumulatedShape::confirmed() const {
     }
 
     if (config_.projective_consistency) {
-      const auto positive = std::count_if(voxel.visibility.begin(),
-                                          voxel.visibility.end(),
-                                          [](const auto& entry) { return entry.second; });
-      if (voxel.visibility.empty() || static_cast<double>(positive) / voxel.visibility.size() <
-                                          config_.min_consistency_confidence) {
+      if (voxel.visibility.empty() ||
+          static_cast<double>(voxel.positive_visibility) / voxel.visibility.size() <
+              config_.min_consistency_confidence) {
         continue;
       }
     }
@@ -214,7 +333,7 @@ GlobalIndexSet AccumulatedShape::confirmed() const {
 AccumulatedShape::PointCloud AccumulatedShape::cloud(const GlobalIndexSet& selected) const {
   PointCloud result;
   for (const auto& index : selected) {
-    const auto& voxel = voxels_.at(index);
+    const auto& voxel = voxels_[voxel_indices_.at(index)].second;
     const auto begin = result.points.size();
     if (config_.representation == Representation::kCenters) {
       result.points.push_back(spatial_hash::centerPointFromIndex(index, config_.voxel_size));
@@ -238,13 +357,9 @@ AccumulatedShape::PointCloud AccumulatedShape::cloud(const GlobalIndexSet& selec
     }
 
     const auto count = result.points.size() - begin;
-    size_t pixels = 0;
-    for (const auto& [frame, support] : voxel.observations) {
-      pixels += support;
-    }
-
     if (count) {
-      result.weights.insert(result.weights.end(), count, static_cast<double>(pixels) / count);
+      result.weights.insert(
+          result.weights.end(), count, static_cast<double>(voxel.pixel_support) / count);
     }
   }
 
@@ -254,9 +369,7 @@ AccumulatedShape::PointCloud AccumulatedShape::cloud(const GlobalIndexSet& selec
 size_t AccumulatedShape::pixelSupport(const GlobalIndexSet& selected) const {
   size_t result = 0;
   for (const auto& index : selected) {
-    for (const auto& [frame, support] : voxels_.at(index).observations) {
-      result += support;
-    }
+    result += voxels_[voxel_indices_.at(index)].second.pixel_support;
   }
 
   return result;

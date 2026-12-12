@@ -37,7 +37,10 @@
 
 #pragma once
 
+#include <optional>
 #include <set>
+#include <utility>
+#include <vector>
 
 #include <config_utilities/factory.h>
 #include <hydra/utils/verbosity_config.h>
@@ -51,6 +54,9 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
  public:
   struct Config : hydra::VerbosityConfig {
     Config() : VerbosityConfig("voxel_objects") {}
+
+    //! Workers used for independent track updates.
+    std::optional<int> num_threads;
 
     // Extract only objects with an existence confidence larger than this value [0, 1].
     float min_object_allocation_confidence = 0.5f;
@@ -92,9 +98,19 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
   KhronosObjectAttributes::Ptr extractObject(const Track& track);
 
  private:
+  struct Measurements {
+    std::set<int> ids;
+    std::vector<std::pair<size_t, Point>> points;
+    std::vector<bool> visited;
+  };
+
+  std::vector<size_t> associateMeasurements(const AccumulatedShape::Frame& frame,
+                                            const Tracks& tracks);
+  void gatherMeasurements(const FrameData& data, Measurements& result) const;
   void updateVisibility(const FrameData& data,
                         const std::set<int>& ids,
                         AccumulatedShape& shape) const;
+  std::vector<Measurements> measurements_;
 
   inline static const auto registration_ =
       config::RegistrationWithConfig<ObjectExtractor,

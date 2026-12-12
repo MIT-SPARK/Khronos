@@ -38,12 +38,14 @@ class AccumulatedShape {
     size_t count = 0;
   };
   struct Voxel {
-    std::map<Frame, size_t> observations;
-    std::map<Frame, bool> visibility;
+    //! Histories sorted by frame ID, local to the owning shape.
+    std::vector<std::pair<size_t, size_t>> observations;
+    std::vector<std::pair<size_t, bool>> visibility;
+    size_t pixel_support = 0;
+    size_t positive_visibility = 0;
     std::vector<Sample> samples;
     std::vector<std::map<Frame, Mean>> subcells;
   };
-  using Voxels = spatial_hash::IndexHashMap<Voxel>;
 
   explicit AccumulatedShape(const Config& config);
   void add(const Frame& frame, const std::vector<std::pair<size_t, Point>>& points);
@@ -64,8 +66,16 @@ class AccumulatedShape {
   const Config& config() const { return config_; }
 
  private:
+  size_t frameId(const Frame& frame);
+  size_t voxelIndex(const GlobalIndex& index);
+
   Config config_;
-  Voxels voxels_;
+  //! Share frame and sensor keys across voxel histories.
+  std::map<Frame, size_t> frames_;
+  spatial_hash::IndexHashMap<size_t> voxel_indices_;
+  std::vector<std::pair<GlobalIndex, Voxel>> voxels_;
+  std::vector<size_t> batch_pixels_;
+  std::vector<size_t> touched_;
 };
 
 void declare_config(AccumulatedShape::Config& config);

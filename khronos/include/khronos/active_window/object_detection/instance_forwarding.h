@@ -154,7 +154,6 @@ class InstanceForwarding : public ObjectDetector {
 
  private:
   const bool filter_by_volume_;
-  TimeStamp processing_stamp_;
   std::unique_ptr<InstanceFilter> instance_filter_;
 };
 
