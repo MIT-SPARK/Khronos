@@ -104,6 +104,8 @@ class AccumulatedObjectExtractor : public ObjectExtractor {
     std::vector<bool> visited;
   };
 
+  std::vector<size_t> associateMeasurements(const AccumulatedShape::Frame& frame,
+                                            const Tracks& tracks);
   void gatherMeasurements(const FrameData& data, Measurements& result) const;
   void updateVisibility(const FrameData& data,
                         const std::set<int>& ids,

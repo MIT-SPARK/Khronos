@@ -235,10 +235,9 @@ void declare_config(AccumulatedObjectExtractor::Config& config) {
 AccumulatedObjectExtractor::AccumulatedObjectExtractor(const Config& config)
     : config(resolveConfig(config)) {}
 
-void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, const Tracks& tracks) {
-  const AccumulatedShape::Frame frame{data->input.timestamp_ns, data->input.getSensor().name};
-  measurements_.resize(tracks.size());
-  Timer measurement_timer("active_window/object_measurements", frame.first);
+std::vector<size_t> AccumulatedObjectExtractor::associateMeasurements(
+    const AccumulatedShape::Frame& frame,
+    const Tracks& tracks) {
   std::vector<size_t> associated;
   associated.reserve(tracks.size());
   for (size_t i = 0; i < tracks.size(); ++i) {
@@ -259,29 +258,7 @@ void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, const Tracks
     }
   }
 
-  parallelFor(associated.size(), *config.num_threads, [&](size_t i) {
-    gatherMeasurements(*data, measurements_[associated[i]]);
-  });
-  measurement_timer.stop();
-  for (const auto i : associated) {
-    if (!tracks[i].shape) {
-      tracks[i].shape.emplace(config.geometry);
-    }
-  }
-
-  Timer accumulation_timer("active_window/accumulate_points", frame.first);
-  parallelFor(associated.size(), *config.num_threads, [&](size_t i) {
-    const auto track = associated[i];
-    tracks[track].shape->add(frame, measurements_[track].points);
-  });
-  accumulation_timer.stop();
-  if (config.geometry.projective_consistency) {
-    Timer visibility_timer("active_window/object_visibility", frame.first);
-    parallelFor(associated.size(), *config.num_threads, [&](size_t i) {
-      const auto track = associated[i];
-      updateVisibility(*data, measurements_[track].ids, *tracks[track].shape);
-    });
-  }
+  return associated;
 }
 
 void AccumulatedObjectExtractor::gatherMeasurements(const FrameData& data,
@@ -358,6 +335,36 @@ void AccumulatedObjectExtractor::updateVisibility(const FrameData& data,
 
         return ids.count(data.object_image.at<int>(row, col)) != 0;
       });
+}
+
+void AccumulatedObjectExtractor::update(const FrameData::Ptr& data, const Tracks& tracks) {
+  const AccumulatedShape::Frame frame{data->input.timestamp_ns, data->input.getSensor().name};
+  measurements_.resize(tracks.size());
+  Timer measurement_timer("active_window/object_measurements", frame.first);
+  const auto associated = associateMeasurements(frame, tracks);
+  parallelFor(associated.size(), *config.num_threads, [&](size_t i) {
+    gatherMeasurements(*data, measurements_[associated[i]]);
+  });
+  measurement_timer.stop();
+  for (const auto i : associated) {
+    if (!tracks[i].shape) {
+      tracks[i].shape.emplace(config.geometry);
+    }
+  }
+
+  Timer accumulation_timer("active_window/accumulate_points", frame.first);
+  parallelFor(associated.size(), *config.num_threads, [&](size_t i) {
+    const auto index = associated[i];
+    tracks[index].shape->add(frame, measurements_[index].points);
+  });
+  accumulation_timer.stop();
+  if (config.geometry.projective_consistency) {
+    Timer visibility_timer("active_window/object_visibility", frame.first);
+    parallelFor(associated.size(), *config.num_threads, [&](size_t i) {
+      const auto index = associated[i];
+      updateVisibility(*data, measurements_[index].ids, *tracks[index].shape);
+    });
+  }
 }
 
 KhronosObjectAttributes::Ptr AccumulatedObjectExtractor::extractObject(const Track& track) {
