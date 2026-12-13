@@ -14,7 +14,6 @@ void declare_config(UpdateKhronosObjectsFunctor::Config& config) {
   config::base<hydra::VerbosityConfig>(config);
   using namespace config;
   name("UpdateKhronosObjectsFunctor::Config");
-  field(config.deformation_interpolator, "deformation_interpolator");
   field(config.merge_proposer, "merge_proposer");
   field(config.merge_require_same_label, "merge_require_same_label");
   field(config.merge_require_no_co_visibility, "merge_require_no_co_visibility");
@@ -22,12 +21,10 @@ void declare_config(UpdateKhronosObjectsFunctor::Config& config) {
 }
 
 UpdateKhronosObjectsFunctor::UpdateKhronosObjectsFunctor(const Config& config)
-    : config(config::checkValid(config)),
-      merge_proposer(config.merge_proposer),
-      deformation_interpolator(config.deformation_interpolator) {}
+    : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
 
-hydra::UpdateFunctor::Hooks UpdateKhronosObjectsFunctor::hooks() const {
-  auto my_hooks = UpdateFunctor::hooks();
+hydra::ReconciliationFunctor::Hooks UpdateKhronosObjectsFunctor::hooks() const {
+  auto my_hooks = ReconciliationFunctor::hooks();
   my_hooks.find_merges = [this](const auto& graph, const auto& info) {
     return findMerges(graph, info);
   };
@@ -36,26 +33,19 @@ hydra::UpdateFunctor::Hooks UpdateKhronosObjectsFunctor::hooks() const {
 }
 
 void UpdateKhronosObjectsFunctor::call(const DynamicSceneGraph& unmerged,
-                                       SharedDsgInfo& dsg,
-                                       const UpdateInfo::ConstPtr& info) const {
+                                       SharedDsgInfo&,
+                                       const ReconciliationInfo::ConstPtr& info) const {
   Timer spin_timer("backend/update_khronos_objects", info->timestamp_ns);
   if (!unmerged.hasLayer(DsgLayers::OBJECTS)) {
     MLOG(3, "Skipping khronos object update due to missing layer");
     return;
   }
 
-  // we want to use the unmerged graph for most things
-  const auto& objects = unmerged.getLayer(DsgLayers::OBJECTS);
-  // we want to iterate over the unmerged graph
-  active_tracker.clear();  // reset from previous pass
-  LayerView view = info->full_update ? LayerView(objects) : active_tracker.view(objects);
-
-  // interpolate to update
-  deformation_interpolator.interpolateNodePositions(unmerged, *dsg.graph, info, view);
+  active_tracker.update(unmerged.getLayer(DsgLayers::OBJECTS), info->new_nodes);
 }
 
 MergeList UpdateKhronosObjectsFunctor::findMerges(const DynamicSceneGraph& graph,
-                                                  const UpdateInfo::ConstPtr& info) const {
+                                                  const ReconciliationInfo::ConstPtr& info) const {
   if (!graph.hasLayer(DsgLayers::OBJECTS)) {
     return {};
   }

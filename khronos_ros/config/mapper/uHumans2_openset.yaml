@@ -190,6 +190,8 @@ backend:
       mesh_mesh: 1.0e-02
       pose_mesh: 1.0e-02
   optimization_hooks: []
+  correctors:
+    khronos_objects: {type: DeformationCorrector, layer: OBJECTS}
   update_functors:
     khronos_objects:
       type: UpdateKhronosObjectsFunctor
