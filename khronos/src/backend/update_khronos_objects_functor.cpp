@@ -23,15 +23,6 @@ void declare_config(UpdateKhronosObjectsFunctor::Config& config) {
 UpdateKhronosObjectsFunctor::UpdateKhronosObjectsFunctor(const Config& config)
     : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
 
-hydra::ReconciliationFunctor::Hooks UpdateKhronosObjectsFunctor::hooks() const {
-  auto my_hooks = ReconciliationFunctor::hooks();
-  my_hooks.find_merges = [this](const auto& graph, const auto& info) {
-    return findMerges(graph, info);
-  };
-
-  return my_hooks;
-}
-
 void UpdateKhronosObjectsFunctor::call(const DynamicSceneGraph& unmerged,
                                        SharedDsgInfo&,
                                        const ReconciliationInfo::ConstPtr& info) const {

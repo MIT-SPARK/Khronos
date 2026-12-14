@@ -29,13 +29,12 @@ struct UpdateKhronosObjectsFunctor : public hydra::ReconciliationFunctor {
   } const config;
 
   explicit UpdateKhronosObjectsFunctor(const Config& config);
-  Hooks hooks() const override;
   void call(const DynamicSceneGraph& unmerged,
             SharedDsgInfo& /* dsg */,
             const ReconciliationInfo::ConstPtr& info) const override;
 
   MergeList findMerges(const DynamicSceneGraph& graph,
-                       const ReconciliationInfo::ConstPtr& info) const;
+                       const ReconciliationInfo::ConstPtr& info) const override;
 
   const hydra::MergeProposer merge_proposer;
 
