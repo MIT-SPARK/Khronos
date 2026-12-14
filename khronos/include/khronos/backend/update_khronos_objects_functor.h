@@ -14,7 +14,7 @@ using hydra::MergeList;
 using hydra::ReconciliationInfo;
 using hydra::SharedDsgInfo;
 using spark_dsg::LayerView;
-struct UpdateKhronosObjectsFunctor : public hydra::ReconciliationFunctor {
+struct UpdateKhronosObjectsFunctor : public hydra::UpdateFunctor {
   struct Config : hydra::VerbosityConfig {
     //! Require merges to have same semantic label
     bool merge_require_same_label = true;
@@ -42,9 +42,8 @@ struct UpdateKhronosObjectsFunctor : public hydra::ReconciliationFunctor {
 
  private:
   inline static const auto registration_ =
-      config::RegistrationWithConfig<hydra::ReconciliationFunctor,
-                                     UpdateKhronosObjectsFunctor,
-                                     Config>("UpdateKhronosObjectsFunctor");
+      config::RegistrationWithConfig<hydra::UpdateFunctor, UpdateKhronosObjectsFunctor, Config>(
+          "UpdateKhronosObjectsFunctor");
 };
 
 void declare_config(UpdateKhronosObjectsFunctor::Config& config);
