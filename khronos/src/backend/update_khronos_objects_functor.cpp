@@ -10,6 +10,9 @@
 
 namespace khronos {
 
+using hydra::MergeList;
+using spark_dsg::LayerView;
+
 void declare_config(UpdateKhronosObjectsFunctor::Config& config) {
   config::base<hydra::VerbosityConfig>(config);
   using namespace config;
@@ -23,9 +26,9 @@ void declare_config(UpdateKhronosObjectsFunctor::Config& config) {
 UpdateKhronosObjectsFunctor::UpdateKhronosObjectsFunctor(const Config& config)
     : config(config::checkValid(config)), merge_proposer(config.merge_proposer) {}
 
-void UpdateKhronosObjectsFunctor::call(const DynamicSceneGraph& unmerged,
-                                       SharedDsgInfo&,
-                                       const ReconciliationInfo::ConstPtr& info) const {
+void UpdateKhronosObjectsFunctor::call(const Graph& unmerged,
+                                       hydra::SharedDsgInfo&,
+                                       const InfoPtr& info) const {
   Timer spin_timer("backend/update_khronos_objects", info->timestamp_ns);
   if (!unmerged.hasLayer(DsgLayers::OBJECTS)) {
     MLOG(3, "Skipping khronos object update due to missing layer");
@@ -35,8 +38,7 @@ void UpdateKhronosObjectsFunctor::call(const DynamicSceneGraph& unmerged,
   active_tracker.update(unmerged.getLayer(DsgLayers::OBJECTS), info->new_nodes);
 }
 
-MergeList UpdateKhronosObjectsFunctor::findMerges(const DynamicSceneGraph& graph,
-                                                  const ReconciliationInfo::ConstPtr& info) const {
+MergeList UpdateKhronosObjectsFunctor::findMerges(const Graph& graph, const InfoPtr& info) const {
   if (!graph.hasLayer(DsgLayers::OBJECTS)) {
     return {};
   }

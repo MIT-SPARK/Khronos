@@ -10,10 +10,7 @@
 
 #include "khronos/common/common_types.h"
 namespace khronos {
-using hydra::MergeList;
-using hydra::ReconciliationInfo;
-using hydra::SharedDsgInfo;
-using spark_dsg::LayerView;
+
 struct UpdateKhronosObjectsFunctor : public hydra::UpdateFunctor {
   struct Config : hydra::VerbosityConfig {
     //! Require merges to have same semantic label
@@ -29,12 +26,12 @@ struct UpdateKhronosObjectsFunctor : public hydra::UpdateFunctor {
   } const config;
 
   explicit UpdateKhronosObjectsFunctor(const Config& config);
-  void call(const DynamicSceneGraph& unmerged,
-            SharedDsgInfo& /* dsg */,
-            const ReconciliationInfo::ConstPtr& info) const override;
 
-  MergeList findMerges(const DynamicSceneGraph& graph,
-                       const ReconciliationInfo::ConstPtr& info) const override;
+  void call(const Graph& unmerged,
+            hydra::SharedDsgInfo& merged,
+            const InfoPtr& info) const override;
+
+  hydra::MergeList findMerges(const Graph& graph, const InfoPtr& info) const override;
 
   const hydra::MergeProposer merge_proposer;
 
