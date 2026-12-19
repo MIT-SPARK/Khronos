@@ -44,13 +44,13 @@ void fillMesh(const std_msgs::msg::Header& header,
   msg.header = header;
   msg.header.frame_id = ns;
   msg.ns = ns;
-  msg.vertices.resize(response.vertices.size() / 3);
+  msg.vertices.has_color = true;
+  msg.vertices.data.resize(response.vertices.size() / 3);
   for (size_t i = 0; i + 2 < response.vertices.size(); i += 3) {
-    auto& v = msg.vertices[i / 3];
+    auto& v = msg.vertices.data[i / 3];
     v.pos.x = response.vertices[i];
     v.pos.y = response.vertices[i + 1];
     v.pos.z = response.vertices[i + 2];
-    v.has_color = true;
     v.color = rgb;
   }
 
